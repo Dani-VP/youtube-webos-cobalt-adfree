@@ -181,9 +181,55 @@ export function createAutoSubtitleAccess(doc) {
     isCaptionTarget(target) {
       // Cobalt's internal onSelect may be reached through OK instead of a click.
       for (let node = target; node && node !== doc; node = node.parentElement) {
-        if (String(node.tagName || '').toLowerCase() === 'ytlr-captions-button' ||
-            (typeof node.getAttribute === 'function' &&
-             node.getAttribute('idomkey') === 'TRANSPORT_CONTROLS_BUTTON_TYPE_CAPTIONS')) return true;
+        const tag = String(node.tagName || '').toLowerCase();
+        const idomkey = typeof node.getAttribute === 'function' ?
+          String(node.getAttribute('idomkey') || '') : '';
+        if (tag === 'ytlr-captions-button' ||
+            tag.indexOf('ytlr-caption') === 0 ||
+            idomkey === 'TRANSPORT_CONTROLS_BUTTON_TYPE_CAPTIONS' ||
+            /caption/i.test(idomkey)) return true;
+      }
+      return false;
+    },
+    isCaptionFocused() {
+      try {
+        const hasFocusMarker = (el) => {
+          if (!el) return false;
+          if (typeof el.getAttribute === 'function') {
+            if (el.getAttribute('aria-selected') === 'true') return true;
+            const focusedAttr = el.getAttribute('focused');
+            if (focusedAttr !== null && focusedAttr !== undefined &&
+                focusedAttr !== 'false') return true;
+          }
+          const cls = String(el.className || '');
+          return /\bfocused\b|--focused\b/i.test(cls);
+        };
+        const button = getCaptionsButton(doc);
+        if (button) {
+          if (hasFocusMarker(button)) return true;
+          for (let node = button.parentElement; node && node !== doc;
+               node = node.parentElement) {
+            const tag = String(node.tagName || '').toLowerCase();
+            if (tag === 'ytlr-captions-button' ||
+                (typeof node.getAttribute === 'function' &&
+                 node.getAttribute('idomkey') === 'TRANSPORT_CONTROLS_BUTTON_TYPE_CAPTIONS')) {
+              if (hasFocusMarker(node)) return true;
+              break;
+            }
+          }
+          if (typeof button.querySelector === 'function' &&
+              button.querySelector('[aria-selected="true"], [focused], .focused')) {
+            return true;
+          }
+        }
+        if (typeof doc.querySelector === 'function') {
+          const sidesheet = doc.querySelector(
+            'ytlr-captions-menu, ytlr-captions-options, ytlr-captions-settings-view, ytlr-animated-overlay [idomkey*="CAPTION"]'
+          );
+          if (sidesheet && this.isCaptionTarget(sidesheet)) return true;
+        }
+      } catch (_) {
+        // Ignore partial DOM mocks or transient teardown errors.
       }
       return false;
     }

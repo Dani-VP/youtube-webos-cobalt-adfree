@@ -2,7 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import { installAutoSubtitles } from '../src/auto-subtitles.mjs';
+import {
+  installAutoSubtitles,
+  normalizeSubtitleMode
+} from '../src/auto-subtitles.mjs';
+
+const LOCALES = ['de', 'en', 'es', 'fr', 'it', 'nl', 'pl', 'pt', 'ru'];
+const NEW_I18N_KEYS = [
+  'subtitleMode',
+  'subtitleModeNative',
+  'subtitleModeOn',
+  'subtitleModeOff'
+];
 
 function target() {
   const listeners = new Map();
@@ -11,29 +22,72 @@ function target() {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
     },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const idx = list.indexOf(fn);
+      if (idx !== -1) list.splice(idx, 1);
+      if (list.length === 0) listeners.delete(type);
+    },
+    listenerCount(type) {
+      if (type) return (listeners.get(type) || []).length;
+      let total = 0;
+      for (const list of listeners.values()) total += list.length;
+      return total;
+    },
     emit(type, evt = {}) {
-      for (const fn of listeners.get(type) || []) fn(evt);
+      for (const fn of [...(listeners.get(type) || [])]) fn(evt);
     }
   };
 }
 
 function fixture(options = {}) {
   const jobs = new Map();
-  let time = 0, seq = 0, clicks = 0, enabled = options.enabled ?? true;
+  let time = 0;
+  let seq = 0;
+  let clicks = 0;
+  let mode =
+    options.mode !== undefined
+      ? options.mode
+      : options.enabled !== undefined
+        ? options.enabled
+        : 'on';
   let caption = options.caption ?? 'unknown';
-  let behavior = options.behavior || 'enable';
+  let behavior = options.behavior || 'toggle';
   let playerPage = true;
+  let captionFocused = Boolean(options.captionFocused);
   const video = { readyState: 0, paused: true, ended: false };
-  const player = { id: 'a', getVideoData() { return { video_id: this.id }; } };
+  const player = {
+    id: options.playerId ?? 'a',
+    getVideoData() {
+      return this.id ? { video_id: this.id } : {};
+    }
+  };
   const doc = {
-    ...target(), querySelector: (q) => q === 'video' ? video : null,
-    body: { classList: { contains: (c) => playerPage && c === 'WEB_PAGE_TYPE_WATCH' } }
+    ...target(),
+    activeElement: null,
+    querySelector: (q) => (q === 'video' ? video : null),
+    body: {
+      classList: {
+        contains: (c) => playerPage && c === 'WEB_PAGE_TYPE_WATCH'
+      }
+    }
   };
   const win = {
-    ...target(), document: doc,
-    location: { hostname: 'www.youtube.com', pathname: '/tv', href: 'https://www.youtube.com/tv#/watch?v=a' },
-    setTimeout(fn, delay) { jobs.set(++seq, { fn, at: time + delay }); return seq; },
-    clearTimeout(id) { jobs.delete(id); }
+    ...target(),
+    document: doc,
+    location: {
+      hostname: 'www.youtube.com',
+      pathname: '/tv',
+      href: options.href ?? 'https://www.youtube.com/tv#/watch?v=a'
+    },
+    setTimeout(fn, delay) {
+      jobs.set(++seq, { fn, at: time + delay });
+      return seq;
+    },
+    clearTimeout(id) {
+      jobs.delete(id);
+    }
   };
   const access = {
     getPlayer: () => player,
@@ -42,120 +96,702 @@ function fixture(options = {}) {
       if (behavior === 'missing') return false;
       clicks++;
       if (behavior === 'throw') throw Error('after dispatch');
-      if (behavior === 'enable') caption = 'on';
+      if (behavior === 'enable') {
+        caption = 'on';
+      } else if (behavior === 'disable') {
+        caption = 'off';
+      } else if (behavior === 'toggle') {
+        if (caption === 'off') caption = 'on';
+        else if (caption === 'on') caption = 'off';
+      }
       return true;
     },
-    isCaptionTarget: (el) => el === 'cc'
+    isCaptionTarget: (el) => el === 'cc' || el === 'sidesheet',
+    isCaptionFocused: () => captionFocused
   };
-  assert.equal(installAutoSubtitles(win, () => enabled, access), true);
-  assert.equal(installAutoSubtitles(win, () => enabled, access), false);
+  const controller = installAutoSubtitles(win, () => mode, access);
+  assert.ok(controller && typeof controller.dispose === 'function');
+  assert.equal(installAutoSubtitles(win, () => mode, access), null);
   return {
-    video, player, win, doc,
-    clicks: () => clicks, pending: () => jobs.size,
-    caption: (value) => { caption = value; }, behavior: (value) => { behavior = value; },
-    play() { video.readyState = 4; video.paused = false; video.ended = false; doc.emit('playing', {target: video}); },
-    route(id) { win.location.href = 'https://www.youtube.com/tv#/watch?v=' + id; win.emit('hashchange'); },
-    leave() { playerPage = false; win.emit('hashchange'); },
-    enter() { playerPage = true; },
-    enable(value) { enabled = value; doc.emit('ytaf-config-changed', {detail: {key: 'enableAutoSubtitles'}}); },
+    controller,
+    video,
+    player,
+    win,
+    doc,
+    clicks: () => clicks,
+    pending: () => jobs.size,
+    getCaption: () => caption,
+    caption(value) {
+      caption = value;
+    },
+    captionFocused(value) {
+      captionFocused = Boolean(value);
+    },
+    behavior(value) {
+      behavior = value;
+    },
+    play() {
+      video.readyState = 4;
+      video.paused = false;
+      video.ended = false;
+      doc.emit('playing', { target: video });
+    },
+    loadeddata() {
+      video.readyState = 4;
+      video.ended = false;
+      doc.emit('loadeddata', { target: video });
+    },
+    route(id) {
+      win.location.href = 'https://www.youtube.com/tv#/watch?v=' + id;
+      win.emit('hashchange');
+    },
+    overlayHash(hash = '#/watch', eventType = 'hashchange') {
+      win.location.href = 'https://www.youtube.com/tv' + hash;
+      win.emit(eventType);
+    },
+    leave() {
+      playerPage = false;
+      win.emit('hashchange');
+    },
+    enter() {
+      playerPage = true;
+    },
+    setMode(value, key = 'subtitleMode') {
+      mode = value;
+      doc.emit('ytaf-config-changed', { detail: { key, value } });
+    },
+    enable(value) {
+      mode = value;
+      doc.emit('ytaf-config-changed', {
+        detail: { key: 'enableAutoSubtitles', value }
+      });
+    },
     advance(ms) {
       const end = time + ms;
       for (;;) {
-        const next = [...jobs.entries()].sort((a,b) => a[1].at - b[1].at)[0];
+        const next = [...jobs.entries()].sort((a, b) => a[1].at - b[1].at)[0];
         if (!next || next[1].at > end) break;
-        jobs.delete(next[0]); time = next[1].at; next[1].fn();
+        jobs.delete(next[0]);
+        time = next[1].at;
+        next[1].fn();
       }
       time = end;
     }
   };
 }
 
+function loadConfigModule(initialStored = null) {
+  const storage = {};
+  if (initialStored !== null) {
+    storage['ytaf-configuration-cobalt-adfree-v2'] =
+      typeof initialStored === 'string'
+        ? initialStored
+        : JSON.stringify(initialStored);
+  }
+  const dispatched = [];
+  const docTarget = {
+    dispatchEvent(event) {
+      dispatched.push({ target: 'document', detail: event.detail });
+    }
+  };
+  const winTarget = {
+    localStorage: storage,
+    dispatchEvent(event) {
+      dispatched.push({ target: 'window', detail: event.detail });
+    }
+  };
+  const source = readFileSync(
+    new URL('../src/config.js', import.meta.url),
+    'utf8'
+  ).replace(/export function /g, 'function ');
+  const ctx = vm.createContext({
+    window: winTarget,
+    document: docTarget,
+    console: { info() {}, warn() {}, error() {} },
+    CustomEvent: class CustomEvent {
+      constructor(type, init = {}) {
+        this.type = type;
+        this.detail = init.detail;
+      }
+    }
+  });
+  vm.runInContext(source, ctx);
+  return {
+    configRead: ctx.configRead,
+    configWrite: ctx.configWrite,
+    storage,
+    dispatched,
+    readStored: () =>
+      JSON.parse(storage['ytaf-configuration-cobalt-adfree-v2'] || '{}')
+  };
+}
+
+test('normalizeSubtitleMode handles 3-state values, booleans, legacy fallback, and invalid values', () => {
+  assert.equal(normalizeSubtitleMode('native'), 'native');
+  assert.equal(normalizeSubtitleMode('on'), 'on');
+  assert.equal(normalizeSubtitleMode('off'), 'off');
+  assert.equal(normalizeSubtitleMode(true), 'on');
+  assert.equal(normalizeSubtitleMode(false), 'native');
+  assert.equal(normalizeSubtitleMode(undefined, true), 'on');
+  assert.equal(normalizeSubtitleMode(undefined, false), 'native');
+  assert.equal(normalizeSubtitleMode(undefined, undefined), 'native');
+  assert.equal(normalizeSubtitleMode('bogus'), 'native');
+});
+
+test('config.js defaults subtitleMode to native and losslessly migrates legacy boolean configs', () => {
+  const fresh = loadConfigModule();
+  assert.equal(fresh.configRead('subtitleMode'), 'native');
+  assert.equal(fresh.configRead('enableAutoSubtitles'), false);
+
+  const legacyFalse = loadConfigModule({ enableAutoSubtitles: false });
+  assert.equal(legacyFalse.configRead('subtitleMode'), 'native');
+  assert.equal(legacyFalse.configRead('enableAutoSubtitles'), false);
+
+  const legacyTrue = loadConfigModule({ enableAutoSubtitles: true });
+  assert.equal(legacyTrue.configRead('subtitleMode'), 'on');
+  assert.equal(legacyTrue.configRead('enableAutoSubtitles'), true);
+
+  const persistedOff = loadConfigModule({
+    subtitleMode: 'off',
+    enableAutoSubtitles: false
+  });
+  assert.equal(persistedOff.configRead('subtitleMode'), 'off');
+  assert.equal(persistedOff.configRead('enableAutoSubtitles'), false);
+
+  const invalidMode = loadConfigModule({
+    subtitleMode: 'unexpected',
+    enableAutoSubtitles: true
+  });
+  assert.equal(invalidMode.configRead('subtitleMode'), 'native');
+  assert.equal(invalidMode.configRead('enableAutoSubtitles'), false);
+
+  fresh.configWrite('subtitleMode', 'on');
+  assert.equal(fresh.configRead('subtitleMode'), 'on');
+  assert.equal(fresh.configRead('enableAutoSubtitles'), true);
+  assert.equal(fresh.readStored().subtitleMode, 'on');
+  assert.equal(fresh.readStored().enableAutoSubtitles, true);
+
+  fresh.configWrite('subtitleMode', 'off');
+  assert.equal(fresh.configRead('subtitleMode'), 'off');
+  assert.equal(fresh.configRead('enableAutoSubtitles'), false);
+  // Legacy false write does not clobber explicit 'off'.
+  fresh.configWrite('enableAutoSubtitles', false);
+  assert.equal(fresh.configRead('subtitleMode'), 'off');
+
+  fresh.configWrite('subtitleMode', 'native');
+  assert.equal(fresh.configRead('subtitleMode'), 'native');
+  assert.equal(fresh.configRead('enableAutoSubtitles'), false);
+});
+
+test('mode native is a complete no-op regardless of initial caption state', () => {
+  for (const caption of ['off', 'on', 'unknown']) {
+    const f = fixture({ mode: 'native', caption });
+    f.play();
+    f.loadeddata();
+    f.advance(15000);
+    assert.equal(f.clicks(), 0);
+    assert.equal(f.pending(), 0);
+    assert.equal(f.getCaption(), caption);
+  }
+});
+
 test('disabled by default path does not poll; enable/disable changes apply immediately', () => {
-  const f = fixture({enabled: false, caption: 'off'});
-  f.play(); f.advance(10000); assert.equal(f.clicks(), 0);
-  f.enable(true); f.advance(500); assert.equal(f.clicks(), 1);
-  f.enable(false); assert.equal(f.pending(), 0);
+  const f = fixture({ enabled: false, caption: 'off' });
+  f.play();
+  f.advance(10000);
+  assert.equal(f.clicks(), 0);
+  f.enable(true);
+  f.advance(500);
+  assert.equal(f.clicks(), 1);
+  f.enable(false);
+  assert.equal(f.pending(), 0);
 });
 
 test('waits for matching player id and explicit off state', () => {
-  const f = fixture();
-  f.player.id = 'old'; f.play(); f.advance(1000);
-  f.caption('off'); f.advance(1000); assert.equal(f.clicks(), 0);
-  f.player.id = 'a'; f.advance(500); assert.equal(f.clicks(), 1);
-  f.advance(500); assert.equal(f.pending(), 0);
+  const f = fixture({ mode: 'on' });
+  f.player.id = 'old';
+  f.play();
+  f.advance(1000);
+  f.caption('off');
+  f.advance(1000);
+  assert.equal(f.clicks(), 0);
+  f.player.id = 'a';
+  f.advance(500);
+  assert.equal(f.clicks(), 1);
+  f.advance(500);
+  assert.equal(f.pending(), 0);
 });
 
-test('already on, unknown and unavailable subtitles do not toggle', () => {
+test('already on, unknown and unavailable subtitles do not toggle in on mode', () => {
   for (const caption of ['on', 'unknown']) {
-    const f = fixture({caption}); f.play(); f.advance(15000);
-    assert.equal(f.clicks(), 0); assert.equal(f.pending(), 0);
+    const f = fixture({ mode: 'on', caption });
+    f.play();
+    f.advance(15000);
+    assert.equal(f.clicks(), 0);
+    assert.equal(f.pending(), 0);
   }
 });
 
 test('delayed verification and exceptions never toggle twice', () => {
-  for (const behavior of ['delayed','throw']) {
-    const f = fixture({caption: 'off', behavior});
-    f.play(); f.advance(4000); assert.equal(f.clicks(), 1);
-    f.caption('on'); f.advance(500); assert.equal(f.pending(), 0);
-    f.caption('off'); f.play(); f.advance(10000); assert.equal(f.clicks(), 1);
+  for (const behavior of ['delayed', 'throw']) {
+    const f = fixture({ mode: 'on', caption: 'off', behavior });
+    f.play();
+    f.advance(4000);
+    assert.equal(f.clicks(), 1);
+    f.caption('on');
+    f.advance(500);
+    assert.equal(f.pending(), 0);
+    f.caption('off');
+    f.play();
+    f.advance(10000);
+    assert.equal(f.clicks(), 1);
   }
 });
 
 test('a definitely unavailable activation can retry until ready', () => {
-  const f = fixture({caption: 'off', behavior: 'missing'});
-  f.play(); f.advance(1500); assert.equal(f.clicks(), 0);
-  f.behavior('enable'); f.advance(1000); assert.equal(f.clicks(), 1);
+  const f = fixture({ mode: 'on', caption: 'off', behavior: 'missing' });
+  f.play();
+  f.advance(1500);
+  assert.equal(f.clicks(), 0);
+  f.behavior('enable');
+  f.advance(1000);
+  assert.equal(f.clicks(), 1);
   assert.equal(f.pending(), 0);
 });
 
+test('mode on: hashchange/popstate losing v= and playing/loadeddata resume never revert manual turn-off', () => {
+  const f = fixture({ mode: 'on', caption: 'off' });
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 1);
+  assert.equal(f.getCaption(), 'on');
+  assert.equal(f.pending(), 0);
+
+  // User opens overlay/captions menu (hash loses v=), turns subtitles OFF, and resumes.
+  f.overlayHash('#/watch', 'hashchange');
+  f.overlayHash('#/overlay/captions', 'popstate');
+  f.caption('off');
+  f.loadeddata();
+  f.play();
+  f.advance(10000);
+  assert.equal(f.clicks(), 1);
+  assert.equal(f.getCaption(), 'off');
+
+  // Even when hash later returns to #/watch?v=a and quality reloads / seeks fire, stay OFF.
+  f.overlayHash('#/watch?v=a', 'hashchange');
+  f.loadeddata();
+  f.play();
+  f.advance(10000);
+  assert.equal(f.clicks(), 1);
+  assert.equal(f.getCaption(), 'off');
+
+  // Navigating to a new video ID properly re-arms auto-enable.
+  f.route('b');
+  f.player.id = 'b';
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 2);
+  assert.equal(f.getCaption(), 'on');
+});
+
+test('mode on: virtual-focus remote OK and Captions sidesheet turn-off stay OFF during and after polling', () => {
+  // 1) Virtual-focus remote OK during initial polling window (event.target is body).
+  const f1 = fixture({ mode: 'on', caption: 'off', captionFocused: true });
+  f1.play();
+  f1.doc.emit('keydown', { target: f1.doc.body, key: 'Enter', keyCode: 13 });
+  f1.advance(10000);
+  assert.equal(f1.clicks(), 0);
+  f1.overlayHash('#/watch');
+  f1.play();
+  f1.advance(10000);
+  assert.equal(f1.clicks(), 0);
+  f1.route('b');
+  f1.player.id = 'b';
+  f1.captionFocused(false);
+  f1.play();
+  f1.advance(1000);
+  assert.equal(f1.clicks(), 1);
+
+  // 2) Captions sidesheet click/OK cancels pending work and latches video.
+  const f2 = fixture({ mode: 'on', caption: 'off' });
+  f2.play();
+  f2.doc.emit('click', { target: 'sidesheet' });
+  f2.advance(10000);
+  assert.equal(f2.clicks(), 0);
+  f2.play();
+  f2.advance(10000);
+  assert.equal(f2.clicks(), 0);
+
+  // 3) Pre-existing ON captions get latched so subsequent silent turn-off stays OFF.
+  const f3 = fixture({ mode: 'on', caption: 'on' });
+  f3.play();
+  f3.advance(500);
+  assert.equal(f3.clicks(), 0);
+  assert.equal(f3.pending(), 0);
+  f3.overlayHash('#/watch');
+  f3.caption('off');
+  f3.loadeddata();
+  f3.play();
+  f3.advance(10000);
+  assert.equal(f3.clicks(), 0);
+  assert.equal(f3.getCaption(), 'off');
+
+  // New video without v= in URL still re-arms from player.getVideoData().video_id.
+  f3.player.id = 'c';
+  f3.play();
+  f3.advance(1000);
+  assert.equal(f3.clicks(), 1);
+  assert.equal(f3.getCaption(), 'on');
+});
+
+test('mode off: disables YouTube auto-enabled captions once; manual turn-ON sticks across pause/resume/seek/hashchange', () => {
+  const f = fixture({ mode: 'off', caption: 'on' });
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 1);
+  assert.equal(f.getCaption(), 'off');
+  assert.equal(f.pending(), 0);
+
+  // User manually turns subtitles ON via shortcut (or CC UI).
+  f.win.__ytafCancelAutoSubtitles();
+  f.caption('on');
+  // Pause/resume, seek, quality reload, and overlay hashchange losing v= must keep captions ON.
+  f.overlayHash('#/watch', 'hashchange');
+  f.overlayHash('#/watch?v=a&t=42', 'popstate');
+  f.loadeddata();
+  f.play();
+  f.advance(10000);
+  assert.equal(f.clicks(), 1);
+  assert.equal(f.getCaption(), 'on');
+
+  // Navigating to a new video re-arms mode 'off' and disables auto-enabled captions once.
+  f.route('b');
+  f.player.id = 'b';
+  f.caption('on');
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 2);
+  assert.equal(f.getCaption(), 'off');
+});
+
+test('mode off: pre-existing off captions latch and manual CC UI turn-ON stays ON', () => {
+  const f = fixture({ mode: 'off', caption: 'off' });
+  f.play();
+  f.advance(500);
+  assert.equal(f.clicks(), 0);
+  assert.equal(f.pending(), 0);
+
+  // Manual turn-ON via CC button click + playback resume stays ON.
+  f.doc.emit('click', { target: 'cc' });
+  f.caption('on');
+  f.overlayHash('#/watch');
+  f.loadeddata();
+  f.play();
+  f.advance(10000);
+  assert.equal(f.clicks(), 0);
+  assert.equal(f.getCaption(), 'on');
+});
+
+test('mode off: manual cancellation during initial polling keeps captions ON until next video', () => {
+  for (const manual of [
+    (f) => f.win.__ytafCancelAutoSubtitles(),
+    (f) => f.doc.emit('click', { target: 'cc' }),
+    (f) => f.doc.emit('keydown', { target: 'cc', key: 'Enter' })
+  ]) {
+    const f = fixture({ mode: 'off', caption: 'on' });
+    f.play();
+    manual(f);
+    f.advance(10000);
+    assert.equal(f.clicks(), 0);
+    assert.equal(f.getCaption(), 'on');
+    f.play();
+    f.advance(10000);
+    assert.equal(f.clicks(), 0);
+    f.route('b');
+    f.player.id = 'b';
+    f.play();
+    f.advance(1000);
+    assert.equal(f.clicks(), 1);
+    assert.equal(f.getCaption(), 'off');
+  }
+});
+
 test('route switch cancels stale work and same video replay after ended re-arms', () => {
-  const f = fixture({caption: 'off'});
-  f.play(); f.route('b'); f.advance(1000); assert.equal(f.clicks(), 0);
-  f.play(); f.advance(500); assert.equal(f.clicks(), 0);
-  f.player.id = 'b'; f.advance(1000); assert.equal(f.clicks(), 1);
-  f.caption('off'); f.play(); f.advance(1000); assert.equal(f.clicks(), 1);
-  f.video.ended = true; f.doc.emit('ended', {target:f.video}); f.play();
-  f.advance(1000); assert.equal(f.clicks(), 2);
+  const f = fixture({ mode: 'on', caption: 'off' });
+  f.play();
+  f.route('b');
+  f.advance(1000);
+  assert.equal(f.clicks(), 0);
+  f.play();
+  f.advance(500);
+  assert.equal(f.clicks(), 0);
+  f.player.id = 'b';
+  f.advance(1000);
+  assert.equal(f.clicks(), 1);
+  f.caption('off');
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 1);
+  f.video.ended = true;
+  f.doc.emit('ended', { target: f.video });
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 2);
 });
 
 test('manual shortcut and native caption interaction cancel pending work', () => {
-  for (const manual of [f => f.win.__ytafCancelAutoSubtitles(),
-    f => f.doc.emit('click', {target:'cc'}),
-    f => f.doc.emit('keydown', {target:'cc',key:'Enter'})]) {
-    const f = fixture({caption:'off'});
-    f.play(); manual(f); f.advance(10000); assert.equal(f.clicks(),0);
-    f.play(); f.advance(10000); assert.equal(f.clicks(),0);
-    f.route('b'); f.player.id = 'b'; f.play(); f.advance(1000);
-    assert.equal(f.clicks(),1);
+  for (const manual of [
+    (f) => f.win.__ytafCancelAutoSubtitles(),
+    (f) => f.doc.emit('click', { target: 'cc' }),
+    (f) => f.doc.emit('keydown', { target: 'cc', key: 'Enter' })
+  ]) {
+    const f = fixture({ mode: 'on', caption: 'off' });
+    f.play();
+    manual(f);
+    f.advance(10000);
+    assert.equal(f.clicks(), 0);
+    f.play();
+    f.advance(10000);
+    assert.equal(f.clicks(), 0);
+    f.route('b');
+    f.player.id = 'b';
+    f.play();
+    f.advance(1000);
+    assert.equal(f.clicks(), 1);
   }
 });
 
 test('leaving the player cancels pending work', () => {
-  const f = fixture({caption:'off'}); f.play(); f.leave(); f.advance(10000);
-  assert.equal(f.clicks(),0); assert.equal(f.pending(),0);
-  f.enter(); f.play(); f.advance(1000); assert.equal(f.clicks(),1);
+  const f = fixture({ mode: 'on', caption: 'off' });
+  f.play();
+  f.leave();
+  f.advance(10000);
+  assert.equal(f.clicks(), 0);
+  assert.equal(f.pending(), 0);
+  f.enter();
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 1);
 });
 
-test('shared caption adapter distinguishes unknown, off, and on', () => {
-  const source = readFileSync(new URL('../src/subtitle-shortcut.js', import.meta.url), 'utf8')
-    .replace(/export function /g, 'function ');
+test('dispose cleans up all listeners, timers, and window globals', () => {
+  const f = fixture({ mode: 'on', caption: 'off' });
+  f.play();
+  assert.equal(f.pending(), 1);
+  assert.ok(f.doc.listenerCount() > 0);
+  assert.ok(f.win.listenerCount() > 0);
+  assert.equal(f.win.__ytafAutoSubtitlesInstalled, true);
+  assert.equal(typeof f.win.__ytafCancelAutoSubtitles, 'function');
+
+  f.controller.dispose();
+  // Calling dispose twice is safely idempotent.
+  f.controller.dispose();
+
+  assert.equal(f.pending(), 0);
+  assert.equal(f.doc.listenerCount(), 0);
+  assert.equal(f.win.listenerCount(), 0);
+  assert.equal(f.win.__ytafAutoSubtitlesInstalled, false);
+  assert.equal(f.win.__ytafCancelAutoSubtitles, undefined);
+  assert.equal(f.win.__ytafAutoSubtitles, undefined);
+
+  // Subsequent media/config events do nothing.
+  f.play();
+  f.setMode('off');
+  f.advance(10000);
+  assert.equal(f.clicks(), 0);
+  assert.equal(f.pending(), 0);
+});
+
+test('shared caption adapter distinguishes unknown, off, on, sidesheet targets, and virtual focus', () => {
+  const source = readFileSync(
+    new URL('../src/subtitle-shortcut.js', import.meta.url),
+    'utf8'
+  ).replace(/export function /g, 'function ');
   const ctx = vm.createContext({});
   vm.runInContext(source, ctx);
-  let aria = null, track, list, clicks = 0;
+  let aria = null;
+  let track;
+  let list;
+  let clicks = 0;
+  let focused = false;
+  let sidesheet = null;
   const button = {
+    tagName: 'YT-BUTTON-CONTAINER',
+    get className() {
+      return focused ? 'ytlr-button--focused' : '';
+    },
     hasAttribute: (key) => key === 'aria-pressed' && aria !== null,
-    getAttribute: (key) => key === 'aria-pressed' ? aria : null,
-    querySelector: () => null, click: () => clicks++
+    getAttribute: (key) => (key === 'aria-pressed' ? aria : null),
+    querySelector: () => null,
+    click: () => clicks++
   };
-  const doc = { querySelector: () => button };
-  const player = {getOption: (_, key) => key === 'track' ? track : list};
+  const doc = {
+    querySelector: (selector) => {
+      if (selector.includes('ytlr-captions-menu')) return sidesheet;
+      return button;
+    }
+  };
+  const player = {
+    getOption: (_, key) => (key === 'track' ? track : list)
+  };
   ctx.doc = doc;
   const access = vm.runInContext('createAutoSubtitleAccess(doc)', ctx);
   assert.equal(access.read(player), 'unknown');
-  aria = 'mixed'; assert.equal(access.read(player), 'unknown');
-  aria = 'false'; assert.equal(access.read(player), 'off');
-  track = { languageCode: 'en' }; assert.equal(access.read(player), 'on');
-  track = {}; aria = null; assert.equal(access.read(player), 'unknown');
-  list = [{languageCode:'en'}]; assert.equal(access.read(player), 'off');
-  assert.equal(access.activate(), true); assert.equal(clicks,1);
+  aria = 'mixed';
+  assert.equal(access.read(player), 'unknown');
+  aria = 'false';
+  assert.equal(access.read(player), 'off');
+  track = { languageCode: 'en' };
+  assert.equal(access.read(player), 'on');
+  track = {};
+  aria = null;
+  assert.equal(access.read(player), 'unknown');
+  list = [{ languageCode: 'en' }];
+  assert.equal(access.read(player), 'off');
+  assert.equal(access.activate(), true);
+  assert.equal(clicks, 1);
+
+  assert.equal(access.isCaptionFocused(), false);
+  focused = true;
+  assert.equal(access.isCaptionFocused(), true);
+  focused = false;
+  sidesheet = {
+    tagName: 'YTLR-CAPTIONS-MENU',
+    parentElement: null,
+    getAttribute: () => null
+  };
+  assert.equal(access.isCaptionTarget(sidesheet), true);
+  assert.equal(access.isCaptionFocused(), true);
+  const sidesheetItem = {
+    tagName: 'YTLR-BUTTON',
+    parentElement: {
+      tagName: 'DIV',
+      getAttribute: (k) => (k === 'idomkey' ? 'CAPTIONS_TRACK_ITEM' : null),
+      parentElement: null
+    },
+    getAttribute: () => null
+  };
+  assert.equal(access.isCaptionTarget(sidesheetItem), true);
+});
+
+test('all 9 locale files define non-empty subtitleMode i18n keys', () => {
+  for (const code of LOCALES) {
+    const source = readFileSync(
+      new URL(`../src/languages/${code}.js`, import.meta.url),
+      'utf8'
+    ).replace('export default', 'const locale =');
+    const ctx = vm.createContext({});
+    const locale = vm.runInContext(`${source}\nlocale;`, ctx);
+    for (const key of NEW_I18N_KEYS) {
+      const val = locale?.ui?.[key];
+      assert.equal(
+        typeof val,
+        'string',
+        `expected ${code}.js ui.${key} to be a string`
+      );
+      assert.ok(
+        val.trim().length > 0,
+        `expected ${code}.js ui.${key} to be non-empty`
+      );
+      assert.ok(
+        val.trim().length <= 28,
+        `expected ${code}.js ui.${key} ("${val}") to stay concise for .choice-value`
+      );
+    }
+  }
+});
+
+test('ui.js wires 3-state choiceTools selector for subtitles and syncs subtitleMode + enableAutoSubtitles', () => {
+  const uiSource = readFileSync(
+    new URL('../src/ui.js', import.meta.url),
+    'utf8'
+  );
+  const match = uiSource.match(
+    /const rawSubtitleMode = configRead\('subtitleMode'\);[\s\S]*?registerSetting\('autoSubtitles',[\s\S]*?\n  \);/
+  );
+  assert.ok(match, 'expected autoSubtitles choiceTools block in ui.js');
+
+  const choiceSource = readFileSync(
+    new URL('../src/choiceTools.js', import.meta.url),
+    'utf8'
+  )
+    .replace("import './choiceTools.css';", '')
+    .replace('export const choiceTools', 'const choiceTools');
+
+  const enSource = readFileSync(
+    new URL('../src/languages/en.js', import.meta.url),
+    'utf8'
+  ).replace('export default', 'const enLocale =');
+
+  const elementsById = new Map();
+  const createElement = (tag) => {
+    const classes = new Set();
+    const el = {
+      tagName: tag.toUpperCase(),
+      children: [],
+      dataset: {},
+      classList: {
+        add: (...c) => c.forEach((x) => classes.add(x)),
+        remove: (...c) => c.forEach((x) => classes.delete(x)),
+        contains: (x) => classes.has(x)
+      },
+      appendChild(child) {
+        child.parentElement = this;
+        this.children.push(child);
+        return child;
+      },
+      addEventListener() {}
+    };
+    let id = '';
+    Object.defineProperty(el, 'id', {
+      get: () => id,
+      set(val) {
+        id = val;
+        elementsById.set('#' + val, el);
+      }
+    });
+    return el;
+  };
+
+  const cfg = { enableAutoSubtitles: true };
+  let registered = null;
+  const ctx = vm.createContext({
+    document: {
+      createElement,
+      querySelector: (sel) => elementsById.get(sel) || null
+    },
+    Date,
+    configRead: (key) => cfg[key],
+    configWrite: (key, val) => {
+      cfg[key] = val;
+    },
+    registerSetting: (name, el) => {
+      registered = { name, el };
+    }
+  });
+  const enLocale = vm.runInContext(`${enSource}\nenLocale;`, ctx);
+  ctx.text = (k) => enLocale.ui[k];
+  vm.runInContext(choiceSource, ctx);
+  vm.runInContext(match[0], ctx);
+
+  assert.equal(registered.name, 'autoSubtitles');
+  const control = elementsById.get('#__auto_subtitles');
+  assert.ok(control);
+  // Legacy enableAutoSubtitles: true migrates initial selection to 'on' ("Always on").
+  assert.equal(control.textContent, 'Always on');
+
+  vm.runInContext("choiceTools.cycle('__auto_subtitles');", ctx);
+  assert.equal(control.textContent, 'Always off');
+  assert.equal(cfg.subtitleMode, 'off');
+  assert.equal(cfg.enableAutoSubtitles, false);
+
+  vm.runInContext("choiceTools.cycle('__auto_subtitles');", ctx);
+  assert.equal(control.textContent, 'Default (YouTube)');
+  assert.equal(cfg.subtitleMode, 'native');
+  assert.equal(cfg.enableAutoSubtitles, false);
+
+  vm.runInContext("choiceTools.cycle('__auto_subtitles');", ctx);
+  assert.equal(control.textContent, 'Always on');
+  assert.equal(cfg.subtitleMode, 'on');
+  assert.equal(cfg.enableAutoSubtitles, true);
 });
