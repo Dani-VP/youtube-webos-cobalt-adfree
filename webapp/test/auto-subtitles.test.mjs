@@ -474,22 +474,315 @@ test('mode off: disables YouTube auto-enabled captions once; manual turn-ON stic
   assert.equal(f.getCaption(), 'off');
 });
 
-test('mode off: pre-existing off captions latch and manual CC UI turn-ON stays ON', () => {
+test('mode off: pre-existing off captions wait through startup settle window before latching, and manual CC UI turn-ON stays ON', () => {
+  // 1) Manual turn-ON during startup settle window cancels immediately and stays ON.
+  const f1 = fixture({ mode: 'off', caption: 'off' });
+  f1.play();
+  f1.advance(500);
+  assert.equal(f1.clicks(), 0);
+  assert.equal(f1.pending(), 1);
+  f1.doc.emit('click', { target: 'cc' });
+  assert.equal(f1.pending(), 0);
+  f1.caption('on');
+  f1.overlayHash('#/watch');
+  f1.loadeddata();
+  f1.play();
+  f1.advance(10000);
+  assert.equal(f1.clicks(), 0);
+  assert.equal(f1.getCaption(), 'on');
+
+  // 2) After startup settle window completes cleanly without captions appearing,
+  // Video B latches so even a silent manual turn-ON sticks across pause/resume/seek/hashchange.
+  const f2 = fixture({ mode: 'off', caption: 'off' });
+  f2.play();
+  f2.advance(2500);
+  assert.equal(f2.clicks(), 0);
+  assert.equal(f2.pending(), 1);
+  f2.advance(500);
+  assert.equal(f2.clicks(), 0);
+  assert.equal(f2.pending(), 0);
+  f2.caption('on');
+  f2.overlayHash('#/watch', 'hashchange');
+  f2.overlayHash('#/watch?v=a&t=90', 'popstate');
+  f2.loadeddata();
+  f2.play();
+  f2.advance(10000);
+  assert.equal(f2.clicks(), 0);
+  assert.equal(f2.getCaption(), 'on');
+});
+
+test('mode off: Video A manually enabled -> Video B transiently reads off then hydrates to on -> turned OFF and subsequent manual turn-ON sticks', () => {
   const f = fixture({ mode: 'off', caption: 'off' });
+  // Video A starts and user manually enables subtitles via shortcut.
   f.play();
-  f.advance(500);
+  f.win.__ytafCancelAutoSubtitles();
+  f.caption('on');
+  f.advance(5000);
   assert.equal(f.clicks(), 0);
+  assert.equal(f.getCaption(), 'on');
+
+  // Navigate to Video B via Next / Autoplay: captions transiently read 'off'
+  // for 2 ticks (1000ms) while YouTube hydrates persisted CC=ON from Video A.
+  f.route('b');
+  f.player.id = 'b';
+  f.caption('off');
+  f.play();
+  f.advance(1000);
+  assert.equal(f.clicks(), 0);
+  assert.equal(f.pending(), 1);
+
+  // YouTube restores persisted CC=ON on Video B 1-2 ticks later.
+  f.caption('on');
+  f.advance(500);
+  assert.equal(f.clicks(), 1);
+  assert.equal(f.getCaption(), 'off');
+  // Verification poll sees 'off' after dispatch and immediately latches Video B.
+  f.advance(500);
   assert.equal(f.pending(), 0);
 
-  // Manual turn-ON via CC button click + playback resume stays ON.
-  f.doc.emit('click', { target: 'cc' });
+  // Manually turning captions ON during Video B still sticks across pause/resume/seek/hashchange.
   f.caption('on');
-  f.overlayHash('#/watch');
+  f.overlayHash('#/watch', 'hashchange');
+  f.overlayHash('#/watch?v=b&t=35', 'popstate');
   f.loadeddata();
   f.play();
   f.advance(10000);
-  assert.equal(f.clicks(), 0);
+  assert.equal(f.clicks(), 1);
   assert.equal(f.getCaption(), 'on');
+});
+
+test('mode off: Video A -> Video B re-arms via timeupdate and yt-navigate-finish even if playing fired before video_id updated', () => {
+  // 1) playing fires while player.id & hash are still 'a'; later player.id flips to 'b'
+  //    and timeupdate fires (hash still stale on 'a').
+  const f1 = fixture({ mode: 'off', caption: 'on' });
+  f1.play();
+  f1.win.__ytafCancelAutoSubtitles();
+  f1.advance(2000);
+  assert.equal(f1.clicks(), 0);
+  assert.equal(f1.getCaption(), 'on');
+
+  // playing fires prematurely before player.id/hash update -> ignored because 'a' is latched.
+  f1.play();
+  f1.advance(1000);
+  assert.equal(f1.clicks(), 0);
+
+  // Player transitions to Video B while hash stays stale; timeupdate re-arms Video B.
+  f1.player.id = 'b';
+  f1.doc.emit('timeupdate', { target: f1.video });
+  f1.advance(1000);
+  assert.equal(f1.clicks(), 1);
+  assert.equal(f1.getCaption(), 'off');
+  assert.equal(f1.pending(), 0);
+
+  // Manual turn-ON in Video B sticks even while hash remains stale.
+  f1.caption('on');
+  f1.doc.emit('timeupdate', { target: f1.video });
+  f1.play();
+  f1.advance(5000);
+  assert.equal(f1.clicks(), 1);
+  assert.equal(f1.getCaption(), 'on');
+
+  // 2) yt-navigate-finish re-arms Video B when playing already happened.
+  const f2 = fixture({ mode: 'off', caption: 'on' });
+  f2.play();
+  f2.win.__ytafCancelAutoSubtitles();
+  f2.advance(2000);
+  assert.equal(f2.clicks(), 0);
+  f2.player.id = 'b';
+  f2.win.location.href = 'https://www.youtube.com/tv#/watch?v=b';
+  f2.doc.emit('yt-navigate-finish', {});
+  f2.advance(1000);
+  assert.equal(f2.clicks(), 1);
+  assert.equal(f2.getCaption(), 'off');
+});
+
+test('mode off with hidden controls bar: detects and disables captions via player API and video.textTracks end-to-end', () => {
+  const source = readFileSync(
+    new URL('../src/subtitle-shortcut.js', import.meta.url),
+    'utf8'
+  ).replace(/export function /g, 'function ');
+  const ctx = vm.createContext({});
+  vm.runInContext(source, ctx);
+
+  function createHiddenControlsHarness({
+    supportsSetOption = true,
+    setOptionClearsTrack = true,
+    supportsUnloadModule = true,
+    initialTrack = null,
+    initialTextTrackMode = 'disabled'
+  } = {}) {
+    const jobs = new Map();
+    let time = 0;
+    let seq = 0;
+    let playerTrack = initialTrack;
+    const setOptionCalls = [];
+    const unloadCalls = [];
+    const captionTrack = { kind: 'captions', mode: initialTextTrackMode };
+    const textTracks = Object.assign([captionTrack], target());
+    const video = { readyState: 4, paused: false, ended: false, textTracks };
+    const player = {
+      id: 'a',
+      getVideoData() {
+        return { video_id: this.id };
+      },
+      getOption(_, key) {
+        if (key === 'track') return playerTrack;
+        if (key === 'tracklist') return [{ languageCode: 'en' }];
+        return null;
+      },
+      ...(supportsSetOption
+        ? {
+            setOption(mod, key, val) {
+              setOptionCalls.push([mod, key, val]);
+              if (setOptionClearsTrack && mod === 'captions' && key === 'track') {
+                playerTrack = val;
+              }
+            }
+          }
+        : {}),
+      ...(supportsUnloadModule
+        ? {
+            unloadModule(mod) {
+              unloadCalls.push(mod);
+              if (mod === 'captions') playerTrack = {};
+            }
+          }
+        : {})
+    };
+    const doc = {
+      ...target(),
+      activeElement: null,
+      body: {
+        classList: { contains: (c) => c === 'WEB_PAGE_TYPE_WATCH' }
+      },
+      getElementById: (id) =>
+        id === 'ytlr-player__player-container-player' ? player : null,
+      // No ytlr-captions-button in DOM (controls bar hidden)!
+      querySelector: (q) => (q === 'video' ? video : null)
+    };
+    const win = {
+      ...target(),
+      document: doc,
+      location: {
+        hostname: 'www.youtube.com',
+        pathname: '/tv',
+        href: 'https://www.youtube.com/tv#/watch?v=a'
+      },
+      setTimeout(fn, delay) {
+        jobs.set(++seq, { fn, at: time + delay });
+        return seq;
+      },
+      clearTimeout(id) {
+        jobs.delete(id);
+      }
+    };
+    ctx.doc = doc;
+    const access = vm.runInContext('createAutoSubtitleAccess(doc)', ctx);
+    const controller = installAutoSubtitles(win, () => 'off', access);
+    assert.ok(controller);
+    const advance = (ms) => {
+      const end = time + ms;
+      for (;;) {
+        const next = [...jobs.entries()].sort((a, b) => a[1].at - b[1].at)[0];
+        if (!next || next[1].at > end) break;
+        jobs.delete(next[0]);
+        time = next[1].at;
+        next[1].fn();
+      }
+      time = end;
+    };
+    return {
+      win,
+      doc,
+      video,
+      player,
+      textTracks,
+      captionTrack,
+      access,
+      controller,
+      setOptionCalls,
+      unloadCalls,
+      setPlayerTrack: (val) => {
+        playerTrack = val;
+      },
+      pending: () => jobs.size,
+      advance
+    };
+  }
+
+  // Case 1: Video A manually ON -> Video B with hidden controls & player API track -> disabled via setOption.
+  const h1 = createHiddenControlsHarness({ initialTrack: { languageCode: 'en' } });
+  h1.win.__ytafCancelAutoSubtitles();
+  h1.advance(2000);
+  assert.equal(h1.setOptionCalls.length, 0);
+
+  // Switch to Video B with controls hidden: starts transiently empty then hydrates to 'en'.
+  h1.setPlayerTrack({});
+  h1.player.id = 'b';
+  h1.win.location.href = 'https://www.youtube.com/tv#/watch?v=b';
+  h1.win.emit('hashchange');
+  h1.doc.emit('playing', { target: h1.video });
+  h1.advance(1000);
+  assert.equal(h1.setOptionCalls.length, 0);
+
+  h1.setPlayerTrack({ languageCode: 'en' });
+  h1.advance(500);
+  assert.equal(h1.setOptionCalls.length, 1);
+  assert.equal(h1.setOptionCalls[0][0], 'captions');
+  assert.equal(h1.setOptionCalls[0][1], 'track');
+  assert.deepEqual(Object.keys(h1.setOptionCalls[0][2]), []);
+  assert.equal(h1.access.read(h1.player), 'off');
+  h1.advance(500);
+  assert.equal(h1.pending(), 0);
+
+  // Manual turn-ON in Video B sticks.
+  h1.setPlayerTrack({ languageCode: 'en' });
+  h1.doc.emit('playing', { target: h1.video });
+  h1.advance(5000);
+  assert.equal(h1.setOptionCalls.length, 1);
+  h1.controller.dispose();
+  assert.equal(h1.textTracks.listenerCount(), 0);
+
+  // Case 2: Hidden controls, no player.setOption/unloadModule, active track ONLY on video.textTracks.
+  const h2 = createHiddenControlsHarness({
+    supportsSetOption: false,
+    supportsUnloadModule: false,
+    initialTrack: null,
+    initialTextTrackMode: 'disabled'
+  });
+  h2.win.__ytafCancelAutoSubtitles();
+  h2.captionTrack.mode = 'showing';
+  h2.advance(2000);
+  assert.equal(h2.captionTrack.mode, 'showing');
+
+  // Navigate to Video B: track starts disabled, then flips to showing and emits textTracks 'change'.
+  h2.captionTrack.mode = 'disabled';
+  h2.player.id = 'b';
+  h2.win.location.href = 'https://www.youtube.com/tv#/watch?v=b';
+  h2.win.emit('hashchange');
+  h2.doc.emit('playing', { target: h2.video });
+  h2.advance(500);
+  assert.equal(h2.captionTrack.mode, 'disabled');
+  h2.captionTrack.mode = 'showing';
+  h2.textTracks.emit('change');
+  assert.equal(h2.captionTrack.mode, 'disabled');
+  assert.equal(h2.access.read(h2.player), 'off');
+  h2.advance(500);
+  assert.equal(h2.pending(), 0);
+  h2.controller.dispose();
+
+  // Case 3: Hidden controls where setOption does not clear track -> falls back to unloadModule('captions').
+  const h3 = createHiddenControlsHarness({
+    supportsSetOption: true,
+    setOptionClearsTrack: false,
+    supportsUnloadModule: true,
+    initialTrack: { languageCode: 'en' }
+  });
+  h3.advance(500);
+  assert.equal(h3.setOptionCalls.length, 1);
+  assert.deepEqual(h3.unloadCalls, ['captions']);
+  assert.equal(h3.access.read(h3.player), 'off');
+  h3.controller.dispose();
 });
 
 test('mode off: manual cancellation during initial polling keeps captions ON until next video', () => {

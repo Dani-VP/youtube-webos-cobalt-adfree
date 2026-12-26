@@ -2,6 +2,7 @@ import { currentVideoId } from './quality-preference.mjs';
 
 const POLL_MS = 500;
 const MAX_POLLS = 20;
+const OFF_SETTLE_POLLS = 6;
 
 export const SUBTITLE_MODES = Object.freeze(['native', 'on', 'off']);
 
@@ -24,8 +25,9 @@ export function normalizeSubtitleMode(value, legacyEnabled) {
 // Based on dawik's #173: one bounded adjustment window per video.
 // Never issue a second toggle after an activation was dispatched (even if
 // verification times out): a delayed first toggle could otherwise flip CC back.
-// Once a video reaches its target state or is manually overridden, latch that
-// videoId so resume, seek, quality changes, or overlay hashchanges never revert it.
+// Once a video reaches its settled target state or is manually overridden,
+// latch that videoId so resume, seek, quality changes, or overlay hashchanges
+// never revert it.
 export function installAutoSubtitles(win, getMode, access) {
   const doc = win?.document;
   if (
@@ -45,6 +47,7 @@ export function installAutoSubtitles(win, getMode, access) {
   let timer = null;
   let activating = false;
   let disposed = false;
+  let observedTracks = null;
 
   const onPlayerPage = () =>
     Boolean(
@@ -122,6 +125,38 @@ export function installAutoSubtitles(win, getMode, access) {
     stopTimer();
   }
 
+  function detachTextTracks() {
+    if (
+      observedTracks &&
+      typeof observedTracks.removeEventListener === 'function'
+    ) {
+      try {
+        observedTracks.removeEventListener('change', onTextTracksChange);
+        observedTracks.removeEventListener('addtrack', onTextTracksChange);
+      } catch (_) {
+        // Ignore torn-down MediaElement TextTrackList errors.
+      }
+    }
+    observedTracks = null;
+  }
+
+  function syncTextTracks(video) {
+    const tracks = video && video.textTracks;
+    if (!tracks || typeof tracks.addEventListener !== 'function') {
+      if (!tracks) detachTextTracks();
+      return;
+    }
+    if (tracks === observedTracks) return;
+    detachTextTracks();
+    try {
+      tracks.addEventListener('change', onTextTracksChange);
+      tracks.addEventListener('addtrack', onTextTracksChange);
+      observedTracks = tracks;
+    } catch (_) {
+      observedTracks = null;
+    }
+  }
+
   function schedule(state) {
     if (disposed || state.done || timer !== null) return;
     if (state.polls >= MAX_POLLS) {
@@ -145,6 +180,7 @@ export function installAutoSubtitles(win, getMode, access) {
     state.polls++;
     try {
       const video = doc.querySelector('video');
+      syncTextTracks(video);
       const player = access.getPlayer();
       const pId = playerVideoId(player);
       const rId = routeId();
@@ -153,6 +189,7 @@ export function installAutoSubtitles(win, getMode, access) {
         state.id &&
         rId &&
         rId !== state.id &&
+        rId !== state.ignoredRouteId &&
         !(pId === state.id && rId === latchedId)
       ) {
         resetAll();
@@ -167,6 +204,9 @@ export function installAutoSubtitles(win, getMode, access) {
             return;
           }
           state.id = resolved;
+          if (pId === resolved && rId && rId !== resolved) {
+            state.ignoredRouteId = rId;
+          }
         }
       }
 
@@ -200,18 +240,33 @@ export function installAutoSubtitles(win, getMode, access) {
       const desired = mode;
       const opposite = mode === 'on' ? 'off' : 'on';
       if (result === desired) {
+        // In 'off' mode, captions often read 'off' transiently at video start
+        // before YouTube hydrates persisted CC=ON state from the prior video.
+        // Wait for the startup settle window unless we already actively turned
+        // captions off on this video.
+        if (mode === 'off' && !state.dispatched) {
+          state.settledOffPolls = (state.settledOffPolls || 0) + 1;
+          if (state.settledOffPolls < OFF_SETTLE_POLLS) {
+            schedule(state);
+            return;
+          }
+        }
         finish(state, state.id);
         return;
       }
       if (result === opposite && !state.dispatched) {
         // Mark and latch before invocation: an exception can occur after the
-        // actual toggle. Verification may continue, but never click twice.
+        // actual toggle. Verification may continue, but never toggle twice.
         state.dispatched = true;
         const previousLatch = latchedId;
         latchedId = state.id;
         activating = true;
         try {
-          if (access.activate() === false) {
+          const acted =
+            mode === 'off' && typeof access.deactivate === 'function'
+              ? access.deactivate(player)
+              : access.activate();
+          if (acted === false) {
             state.dispatched = false;
             latchedId = previousLatch;
           }
@@ -237,7 +292,10 @@ export function installAutoSubtitles(win, getMode, access) {
     const video = doc.querySelector('video');
     if (event && event.target && event.target !== video) return;
     if (!video || video.ended) return;
+    syncTextTracks(video);
 
+    const pId = playerVideoId();
+    const rId = routeId();
     const id = resolveVideoId();
     if (id && id === latchedId) {
       return;
@@ -249,7 +307,14 @@ export function installAutoSubtitles(win, getMode, access) {
       if (!session.id && id) session.id = id;
       return; // pause/resume, quality reloads and duplicate media events
     }
-    session = { id, polls: 0, dispatched: false, done: false };
+    session = {
+      id,
+      ignoredRouteId: pId && id === pId && rId && rId !== id ? rId : null,
+      polls: 0,
+      settledOffPolls: 0,
+      dispatched: false,
+      done: false
+    };
     schedule(session);
   }
 
@@ -261,7 +326,13 @@ export function installAutoSubtitles(win, getMode, access) {
     if (id) latchedId = id;
     if (!session || (id && session.id && session.id !== id)) {
       resetSession();
-      session = { id, polls: 0, dispatched: false, done: true };
+      session = {
+        id,
+        polls: 0,
+        settledOffPolls: 0,
+        dispatched: false,
+        done: true
+      };
     } else if (!session.id && id) {
       session.id = id;
     }
@@ -298,6 +369,17 @@ export function installAutoSubtitles(win, getMode, access) {
     }
   }
 
+  function rearmIfReady() {
+    if (readMode() === 'native' || !onPlayerPage()) return;
+    const video = doc.querySelector('video');
+    if (!video || video.paused || video.readyState < 1 || video.ended) return;
+    const pId = playerVideoId();
+    const rId = routeId();
+    if (pId && pId !== latchedId && (!rId || rId === pId)) {
+      begin();
+    }
+  }
+
   function navigation() {
     if (disposed) return;
     if (!onPlayerPage()) {
@@ -305,18 +387,68 @@ export function installAutoSubtitles(win, getMode, access) {
       return;
     }
     const currentId = (session && session.id) || latchedId;
-    if (!currentId) return;
-
     const pId = playerVideoId();
     const rId = routeId();
     // Stay latched across overlay/controls/captions-menu hashchanges that
     // drop v= while the player is still on the same video_id.
-    if (rId && rId !== currentId) {
+    if (currentId) {
+      if (rId && rId !== currentId) {
+        resetAll();
+      } else if (pId && pId !== currentId) {
+        resetAll();
+      } else {
+        return;
+      }
+    }
+    rearmIfReady();
+  }
+
+  function onNavigateFinish() {
+    if (disposed) return;
+    if (!onPlayerPage()) {
       resetAll();
       return;
     }
-    if (pId && pId !== currentId) {
+    const currentId = (session && session.id) || latchedId;
+    const nextId = resolveVideoId();
+    if (currentId && nextId && nextId !== currentId) {
       resetAll();
+    }
+    if (readMode() !== 'native') {
+      const video = doc.querySelector('video');
+      if (video && !video.ended && video.readyState >= 1) {
+        begin();
+      }
+    }
+  }
+
+  function onTimeUpdate(event) {
+    if (disposed || readMode() === 'native' || !onPlayerPage()) return;
+    const pId = playerVideoId();
+    if (!pId || pId === latchedId) return;
+    if (session && session.id === pId) return;
+    begin(event);
+  }
+
+  function onTextTracksChange() {
+    if (disposed || activating || readMode() === 'native' || !onPlayerPage()) {
+      return;
+    }
+    const pId = playerVideoId();
+    if (pId && pId !== latchedId && (!session || session.id !== pId)) {
+      begin();
+      return;
+    }
+    if (session && !session.done && !session.dispatched && readMode() === 'off') {
+      try {
+        const player = access.getPlayer();
+        if (access.read(player) === 'on') {
+          stopTimer();
+          attempt(session);
+        }
+      } catch (_) {
+        // Defer to regular polling on transient player errors.
+      }
     }
   }
 
@@ -334,6 +466,8 @@ export function installAutoSubtitles(win, getMode, access) {
   win.__ytafCancelAutoSubtitles = manual;
   doc.addEventListener('playing', begin, true);
   doc.addEventListener('loadeddata', begin, true);
+  doc.addEventListener('timeupdate', onTimeUpdate, true);
+  doc.addEventListener('yt-navigate-finish', onNavigateFinish, true);
   doc.addEventListener('ended', onEnded, true);
   doc.addEventListener('click', onClick, true);
   doc.addEventListener('keydown', onKeyDown, true);
@@ -345,10 +479,13 @@ export function installAutoSubtitles(win, getMode, access) {
     dispose() {
       if (disposed) return;
       disposed = true;
+      detachTextTracks();
       resetAll();
       if (typeof doc.removeEventListener === 'function') {
         doc.removeEventListener('playing', begin, true);
         doc.removeEventListener('loadeddata', begin, true);
+        doc.removeEventListener('timeupdate', onTimeUpdate, true);
+        doc.removeEventListener('yt-navigate-finish', onNavigateFinish, true);
         doc.removeEventListener('ended', onEnded, true);
         doc.removeEventListener('click', onClick, true);
         doc.removeEventListener('keydown', onKeyDown, true);
@@ -372,6 +509,7 @@ export function installAutoSubtitles(win, getMode, access) {
 
   // Handle an already-playing video when the injected webapp starts late.
   const video = doc.querySelector('video');
+  if (video) syncTextTracks(video);
   if (video && !video.paused && video.readyState >= 1) begin();
   return controller;
 }

@@ -150,11 +150,53 @@ function toggleWhenButtonIsReady(player, notify) {
 // Share the actual caption-button activation path with the manual shortcut.
 // An empty/missing player track alone is not proof that captions are off.
 export function createAutoSubtitleAccess(doc) {
+  function readTextTracks() {
+    try {
+      const video = typeof doc.querySelector === 'function' ?
+        doc.querySelector('video') : null;
+      const tracks = video && video.textTracks;
+      if (!tracks || typeof tracks.length !== 'number') return 'unknown';
+      let hasCaptionTrack = false;
+      for (let i = 0; i < tracks.length; i += 1) {
+        const track = tracks[i];
+        if (!track) continue;
+        const kind = String(track.kind || '').toLowerCase();
+        if (kind && kind !== 'captions' && kind !== 'subtitles') continue;
+        hasCaptionTrack = true;
+        if (track.mode === 'showing') return 'on';
+      }
+      return hasCaptionTrack ? 'off' : 'unknown';
+    } catch (_) {
+      return 'unknown';
+    }
+  }
+  function disableTextTracks() {
+    let disabledAny = false;
+    try {
+      const video = typeof doc.querySelector === 'function' ?
+        doc.querySelector('video') : null;
+      const tracks = video && video.textTracks;
+      if (!tracks || typeof tracks.length !== 'number') return false;
+      for (let i = 0; i < tracks.length; i += 1) {
+        const track = tracks[i];
+        if (!track) continue;
+        const kind = String(track.kind || '').toLowerCase();
+        if (kind && kind !== 'captions' && kind !== 'subtitles') continue;
+        if (track.mode === 'showing') {
+          track.mode = 'disabled';
+          disabledAny = true;
+        }
+      }
+    } catch (_) {
+      // Ignore transient video/textTracks teardown errors.
+    }
+    return disabledAny;
+  }
   function read(player) {
     const button = getCaptionsButton(doc);
     let knownOff = false;
     try {
-      if (typeof player.getOption === 'function') {
+      if (player && typeof player.getOption === 'function') {
         const track = player.getOption('captions', 'track');
         if (isTrackEnabled(track)) return 'on';
         const list = player.getOption('captions', 'tracklist');
@@ -162,12 +204,83 @@ export function createAutoSubtitleAccess(doc) {
           Object.keys(track).length === 0 && Array.isArray(list) && list.length);
       }
     } catch (_) {
-      // Player API can throw during initialization; fall back to explicit ARIA.
+      // Player API can throw during initialization; fall back to tracks/ARIA.
     }
+    const tracksState = readTextTracks();
+    if (tracksState === 'on') return 'on';
     const pressed = button ? getPressedState(button) : null;
     if (pressed === true) return 'on';
-    if (button && (pressed === false || knownOff)) return 'off';
+    if (knownOff) return 'off';
+    if (button && pressed === false) return 'off';
+    if (tracksState === 'off') return 'off';
     return 'unknown';
+  }
+  function deactivate(playerOverride) {
+    const player = playerOverride || getPlayer(doc);
+    const button = getCaptionsButton(doc);
+    const buttonUsable = Boolean(
+      button && !button.hasAttribute('disabled') &&
+      button.getAttribute('aria-disabled') !== 'true'
+    );
+    const pressed = button ? getPressedState(button) : null;
+    let acted = false;
+
+    // When the CC button is mounted and explicitly pressed, toggle via the
+    // native button so Leanback's UI and persisted CC state stay in sync.
+    if (buttonUsable && pressed === true) {
+      try {
+        if (activateCaptionsButton(button)) acted = true;
+      } catch (_) {
+        // Fall through to idempotent player/textTracks disable below.
+      }
+    }
+
+    // Idempotent player API disable works even when TVHTML5 controls are hidden.
+    if (player) {
+      let trackStillEnabled = !acted;
+      if (acted && typeof player.getOption === 'function') {
+        try {
+          trackStillEnabled = isTrackEnabled(player.getOption('captions', 'track'));
+        } catch (_) {
+          trackStillEnabled = true;
+        }
+      }
+      if (trackStillEnabled && typeof player.setOption === 'function') {
+        try {
+          player.setOption('captions', 'track', {});
+          acted = true;
+        } catch (_) {
+          // Fall through to unloadModule / textTracks.
+        }
+      }
+      if (typeof player.getOption === 'function') {
+        try {
+          trackStillEnabled = isTrackEnabled(player.getOption('captions', 'track'));
+        } catch (_) {
+          trackStillEnabled = !acted;
+        }
+      } else {
+        trackStillEnabled = !acted;
+      }
+      if (trackStillEnabled && typeof player.unloadModule === 'function') {
+        try {
+          player.unloadModule('captions');
+          acted = true;
+        } catch (_) {
+          // Fall through to textTracks / button fallback.
+        }
+      }
+    }
+
+    if (disableTextTracks()) {
+      acted = true;
+    }
+
+    if (!acted && buttonUsable) {
+      return activateCaptionsButton(button);
+    }
+
+    return acted;
   }
   return {
     getPlayer: () => getPlayer(doc),
@@ -178,6 +291,7 @@ export function createAutoSubtitleAccess(doc) {
           button.getAttribute('aria-disabled') === 'true') return false;
       return activateCaptionsButton(button);
     },
+    deactivate,
     isCaptionTarget(target) {
       // Cobalt's internal onSelect may be reached through OK instead of a click.
       for (let node = target; node && node !== doc; node = node.parentElement) {
