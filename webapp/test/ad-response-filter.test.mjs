@@ -577,3 +577,153 @@ test('does not match BADGE_STYLE_TYPE_AD_FREE or METADATA_BADGE_STYLE_AD_FREE_* 
   );
 });
 
+test('strips TVHTML5 Primetime and featured promo banners while adjusting selectedIndex safely', () => {
+  const primetimeBanner = {
+    primetimePromoRenderer: {
+      headline: { simpleText: 'Stream HBO Max on YouTube' },
+      attribution: { simpleText: 'YouTube featured' },
+      actionButton: {
+        buttonRenderer: {
+          text: { simpleText: 'Sign up now' },
+          command: { ypcOffersEndpoint: { params: 'hbo-max' } }
+        }
+      },
+      dismissButton: {
+        buttonRenderer: {
+          text: { simpleText: 'Dismiss' },
+          command: { dismissalCommand: { token: 'dismiss-hbo' } }
+        }
+      }
+    }
+  };
+  const promoRows = [
+    primetimeBanner,
+    { statementBannerRenderer: { title: { simpleText: 'Featured offer' } } },
+    { bannerPromoRenderer: { promoText: { simpleText: 'Try YouTube TV' } } },
+    { brandVideoSingletonRenderer: { title: { simpleText: 'Brand spotlight' } } },
+    { brandVideoShelfRenderer: { title: { simpleText: 'Brand shelf' } } },
+    { mealbarPromoRenderer: { messageTexts: [{ simpleText: 'Try Premium' }] } },
+    { compactPromotedItemRenderer: { title: { simpleText: 'Promoted channel' } } }
+  ];
+  const realShelf = shelf(
+    'Recommended',
+    [
+      { compactPromotedItemRenderer: { title: { simpleText: 'In-shelf promo' } } },
+      videoTile('realHome001'),
+      videoTile('realHome002')
+    ],
+    { selectedIndex: 2, initialSelectedIndex: 0 }
+  );
+
+  const response = homeResponse(
+    [...promoRows, realShelf],
+    { primetimePromoRenderer: primetimeBanner.primetimePromoRenderer }
+  );
+  const section =
+    response.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content
+      .sectionListRenderer;
+  section.selectedIndex = 0;
+  section.initialSelectedIndex = promoRows.length;
+
+  assert.equal(stripAdditionalYouTubeAds(response), true);
+  assert.equal(
+    response.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.header,
+    undefined
+  );
+  assert.equal(section.contents.length, 1);
+  assert.equal(section.selectedIndex, 0);
+  assert.equal(section.initialSelectedIndex, 0);
+
+  const list =
+    section.contents[0].shelfRenderer.content.horizontalListRenderer;
+  assert.deepEqual(
+    list.items.map((item) => item.tileRenderer.contentId),
+    ['realHome001', 'realHome002']
+  );
+  assert.equal(list.selectedIndex, 1);
+  assert.equal(list.initialSelectedIndex, 0);
+});
+
+test('preserves feedNudgeRenderer, alertWithActionsRenderer, backgroundPromoRenderer, and genericPromoRenderer', () => {
+  const preservedRows = [
+    { feedNudgeRenderer: { title: { simpleText: 'Sign in for recommendations' } } },
+    { alertWithActionsRenderer: { alertMessage: { simpleText: 'Account notice' } } },
+    { backgroundPromoRenderer: { title: { simpleText: 'No downloads yet' } } },
+    { genericPromoRenderer: { title: { simpleText: 'Explore library' } } }
+  ];
+  const response = homeResponse(preservedRows);
+
+  assert.equal(stripAdditionalYouTubeAds(response), false);
+  assert.deepEqual(homeRows(response), preservedRows);
+});
+
+test('drops hideLogo upsell shelves with promo/dismiss buttons or no organic videos while preserving organic hideLogo shelves', () => {
+  const upsellWithButtons = shelf(
+    'YouTube featured',
+    [videoTile('previewTrailer01')],
+    {},
+    {
+      tvhtml5Metadata: { hideLogo: true },
+      actionButton: {
+        buttonRenderer: { text: { simpleText: 'Sign up now' } }
+      },
+      dismissButton: {
+        buttonRenderer: { text: { simpleText: 'Dismiss' } }
+      }
+    }
+  );
+  const upsellButtonOnlyShelf = shelf(
+    'Primetime Channels',
+    [{ buttonRenderer: { text: { simpleText: 'Sign up now' } } }],
+    {},
+    { tvhtml5Metadata: { hideLogo: true } }
+  );
+  const upsellClusterShelf = {
+    clusterShelfRenderer: {
+      tvhtml5Metadata: { hideLogo: true },
+      content: {
+        tvHeroCardRenderer: {
+          title: { simpleText: 'HBO Max' },
+          dismissAction: { token: 'dismiss' }
+        }
+      }
+    }
+  };
+  const organicHideLogoShelf = shelf(
+    'Featured Event',
+    [videoTile('eventVid001')],
+    {},
+    { tvhtml5Metadata: { hideLogo: true } }
+  );
+  const organicHideLogoCluster = {
+    clusterShelfRenderer: {
+      tvhtml5Metadata: { hideLogo: true },
+      content: {
+        horizontalListRenderer: {
+          items: [videoTile('clusterVid001')]
+        }
+      }
+    }
+  };
+
+  const response = homeResponse([
+    upsellWithButtons,
+    upsellButtonOnlyShelf,
+    upsellClusterShelf,
+    organicHideLogoShelf,
+    organicHideLogoCluster
+  ]);
+  const section =
+    response.contents.tvBrowseRenderer.content.tvSurfaceContentRenderer.content
+      .sectionListRenderer;
+  section.selectedIndex = 4;
+
+  assert.equal(stripAdditionalYouTubeAds(response), true);
+  assert.deepEqual(homeRows(response), [
+    organicHideLogoShelf,
+    organicHideLogoCluster
+  ]);
+  assert.equal(section.selectedIndex, 1);
+});
+
+
