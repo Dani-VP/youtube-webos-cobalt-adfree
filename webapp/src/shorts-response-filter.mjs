@@ -23,6 +23,13 @@ const HOLLOW_WRAPPER_KEYS = new Set([
   'richItemRenderer'
 ]);
 
+const SHELF_LIST_RENDERER_KEYS = new Set([
+  'horizontalListRenderer',
+  'gridRenderer',
+  'verticalListRenderer',
+  'expandedShelfContentsRenderer'
+]);
+
 const PRIMARY_LIST_KEYS = ['items', 'contents', 'continuationItems'];
 
 export function isShortsPath(value) {
@@ -180,7 +187,7 @@ function isEmptyContentSlot(content, depth = 0) {
   for (const key in content) {
     if (!Object.prototype.hasOwnProperty.call(content, key)) continue;
     if (key === 'trackingParams' || key === 'continuations') continue;
-    if (!isEmptyRenderer(content[key], depth + 1)) {
+    if (!isEmptyRenderer(content[key], depth + 1, key)) {
       return false;
     }
   }
@@ -188,9 +195,14 @@ function isEmptyContentSlot(content, depth = 0) {
   return true;
 }
 
-function isEmptyRenderer(renderer, depth = 0) {
+function isEmptyRenderer(renderer, depth = 0, rendererKey = '') {
   if (!renderer || typeof renderer !== 'object' || depth > 6) return false;
-  if (hasNonEmptyContinuations(renderer)) return false;
+  if (
+    !SHELF_LIST_RENDERER_KEYS.has(rendererKey) &&
+    hasNonEmptyContinuations(renderer)
+  ) {
+    return false;
+  }
 
   let checkedContainer = false;
 
@@ -224,7 +236,7 @@ function isHollowWrapperEntry(entry) {
     if (!Object.prototype.hasOwnProperty.call(entry, key)) continue;
     if (key === 'trackingParams') continue;
     if (!HOLLOW_WRAPPER_KEYS.has(key)) return false;
-    if (!isEmptyRenderer(entry[key])) return false;
+    if (!isEmptyRenderer(entry[key], 0, key)) return false;
     matchedWrapper = true;
   }
 

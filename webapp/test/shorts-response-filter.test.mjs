@@ -539,10 +539,15 @@ test('filters search continuations via continuationContents and onResponseReceiv
   );
 });
 
-test('drops hollow wrappers only when emptied by Shorts removal and without continuations', () => {
+test('drops emptied shelf lists even with continuations while preserving section continuations, mixed shelves, and originally empty shelves', () => {
   const shortTile = {
     tileRenderer: {
       onSelectCommand: { reelWatchEndpoint: { videoId: 's1' } }
+    }
+  };
+  const organicTile = {
+    tileRenderer: {
+      onSelectCommand: { watchEndpoint: { videoId: 'v1' } }
     }
   };
   const originallyEmptyShelf = {
@@ -550,7 +555,10 @@ test('drops hollow wrappers only when emptied by Shorts removal and without cont
       headerRenderer: { title: 'Originally empty' },
       content: {
         horizontalListRenderer: {
-          items: []
+          items: [],
+          continuations: [
+            { nextContinuationData: { continuation: 'orig-empty-token' } }
+          ]
         }
       }
     }
@@ -560,14 +568,75 @@ test('drops hollow wrappers only when emptied by Shorts removal and without cont
       contents: []
     }
   };
-  const emptiedShelfWithContinuation = {
+  const mixedShelfWithContinuation = {
     shelfRenderer: {
-      headerRenderer: { title: 'Paginated shelf' },
+      headerRenderer: { title: 'Mixed paginated shelf' },
+      content: {
+        horizontalListRenderer: {
+          items: [shortTile, organicTile],
+          continuations: [
+            { nextContinuationData: { continuation: 'mixed-shelf-token' } }
+          ]
+        }
+      }
+    }
+  };
+  const emptiedHorizontalShelfWithContinuation = {
+    shelfRenderer: {
+      headerRenderer: { title: 'Resultados da pesquisa para "shorts"' },
       content: {
         horizontalListRenderer: {
           items: [shortTile],
           continuations: [
             { nextContinuationData: { continuation: 'shelf-token' } }
+          ]
+        }
+      }
+    }
+  };
+  const emptiedGridShelfWithContinuation = {
+    shelfRenderer: {
+      content: {
+        gridRenderer: {
+          items: [shortTile],
+          continuations: [
+            { nextContinuationData: { continuation: 'grid-token' } }
+          ]
+        }
+      }
+    }
+  };
+  const emptiedVerticalShelfWithContinuation = {
+    shelfRenderer: {
+      content: {
+        verticalListRenderer: {
+          items: [shortTile],
+          continuations: [
+            { nextContinuationData: { continuation: 'vertical-token' } }
+          ]
+        }
+      }
+    }
+  };
+  const emptiedExpandedShelfWithContinuation = {
+    shelfRenderer: {
+      content: {
+        expandedShelfContentsRenderer: {
+          items: [shortTile],
+          continuations: [
+            { nextContinuationData: { continuation: 'expanded-token' } }
+          ]
+        }
+      }
+    }
+  };
+  const emptiedRichSectionWithListContinuation = {
+    richSectionRenderer: {
+      content: {
+        horizontalListRenderer: {
+          items: [shortTile],
+          continuations: [
+            { nextContinuationData: { continuation: 'rich-list-token' } }
           ]
         }
       }
@@ -580,7 +649,10 @@ test('drops hollow wrappers only when emptied by Shorts removal and without cont
           shelfRenderer: {
             content: {
               horizontalListRenderer: {
-                items: [shortTile]
+                items: [shortTile],
+                continuations: [
+                  { nextContinuationData: { continuation: 'nested-shelf-token' } }
+                ]
               }
             }
           }
@@ -631,10 +703,18 @@ test('drops hollow wrappers only when emptied by Shorts removal and without cont
   const response = {
     contents: {
       sectionListRenderer: {
+        continuations: [
+          { nextContinuationData: { continuation: 'page-2-token' } }
+        ],
         contents: [
           originallyEmptyShelf,
           originallyEmptySection,
-          emptiedShelfWithContinuation,
+          mixedShelfWithContinuation,
+          emptiedHorizontalShelfWithContinuation,
+          emptiedGridShelfWithContinuation,
+          emptiedVerticalShelfWithContinuation,
+          emptiedExpandedShelfWithContinuation,
+          emptiedRichSectionWithListContinuation,
           emptiedSectionWithContinuation,
           emptiedShelfWithEmptyContinuationsArray,
           emptiedRichSection,
@@ -646,17 +726,29 @@ test('drops hollow wrappers only when emptied by Shorts removal and without cont
 
   assert.equal(stripShortsFromBrowseResponse(response), true);
 
-  const remaining = response.contents.sectionListRenderer.contents;
+  const sectionList = response.contents.sectionListRenderer;
+  assert.deepEqual(sectionList.continuations, [
+    { nextContinuationData: { continuation: 'page-2-token' } }
+  ]);
+
+  const remaining = sectionList.contents;
   assert.equal(remaining.length, 4);
   assert.strictEqual(remaining[0], originallyEmptyShelf);
   assert.strictEqual(remaining[1], originallyEmptySection);
-  assert.strictEqual(remaining[2], emptiedShelfWithContinuation);
+  assert.strictEqual(remaining[2], mixedShelfWithContinuation);
   assert.deepEqual(
     remaining[2].shelfRenderer.content.horizontalListRenderer.items,
-    []
+    [organicTile]
+  );
+  assert.deepEqual(
+    remaining[2].shelfRenderer.content.horizontalListRenderer.continuations,
+    [{ nextContinuationData: { continuation: 'mixed-shelf-token' } }]
   );
   assert.strictEqual(remaining[3], emptiedSectionWithContinuation);
   assert.deepEqual(remaining[3].itemSectionRenderer.contents, []);
+  assert.deepEqual(remaining[3].itemSectionRenderer.continuations, [
+    { nextContinuationData: { continuation: 'section-token' } }
+  ]);
 });
 
 test('adjusts selectedIndex and initialSelectedIndex safely on matching primary lists', () => {
@@ -673,11 +765,14 @@ test('adjusts selectedIndex and initialSelectedIndex safely on matching primary 
         selectedIndex: 2,
         initialSelectedIndex: 2,
         contents: [
-          // Index 0: hollow shelf removed -> shifts sectionListRenderer index 2 -> 1
+          // Index 0: hollow shelf (even with inner list continuations) removed -> shifts sectionListRenderer index 2 -> 1
           {
             shelfRenderer: {
               content: {
                 horizontalListRenderer: {
+                  continuations: [
+                    { nextContinuationData: { continuation: 'dropped-shelf-tok' } }
+                  ],
                   items: [mkShort('hollow-1')]
                 }
               }
@@ -712,17 +807,13 @@ test('adjusts selectedIndex and initialSelectedIndex safely on matching primary 
               }
             }
           },
-          // Index 3 -> becomes 2: emptied list with continuations keeps 0 at 0 and -1 at -1
+          // Index 3 -> becomes 2: emptied section with vertical continuations keeps 0 at 0 and -1 at -1
           {
-            shelfRenderer: {
-              content: {
-                horizontalListRenderer: {
-                  selectedIndex: 0,
-                  initialSelectedIndex: -1,
-                  continuations: [{ nextContinuationData: { continuation: 't' } }],
-                  items: [mkShort('only-s')]
-                }
-              }
+            itemSectionRenderer: {
+              selectedIndex: 0,
+              initialSelectedIndex: -1,
+              continuations: [{ nextContinuationData: { continuation: 't' } }],
+              contents: [mkShort('only-s')]
             }
           },
           // Index 4 -> becomes 3: removing selected last item clamps to newLen - 1
@@ -774,10 +865,10 @@ test('adjusts selectedIndex and initialSelectedIndex safely on matching primary 
   assert.equal(list1.selectedIndex, 0);
   assert.equal(list1.initialSelectedIndex, -1);
 
-  const list2 = sectionList.contents[2].shelfRenderer.content.horizontalListRenderer;
-  assert.equal(list2.items.length, 0);
-  assert.equal(list2.selectedIndex, 0);
-  assert.equal(list2.initialSelectedIndex, -1);
+  const section2 = sectionList.contents[2].itemSectionRenderer;
+  assert.equal(section2.contents.length, 0);
+  assert.equal(section2.selectedIndex, 0);
+  assert.equal(section2.initialSelectedIndex, -1);
 
   const list3 = sectionList.contents[3].shelfRenderer.content.horizontalListRenderer;
   assert.equal(list3.selectedIndex, 1);
