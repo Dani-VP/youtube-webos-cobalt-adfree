@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Čisto čierne ponuky OLED: Vypnuté",
     onScreenClockToast: "Hodiny na obrazovke: {mode}",
     refreshPagePlaybackBlocked: "Počas prehrávania nemožno obnoviť stránku",
-    voiceImeFallbackHint: "Priamy mikrofón je v tejto TV obmedzený — na hlasové vyhľadávanie použite mikrofón na klávesnici."
+    voiceImeFallbackHint: "Priamy mikrofón je v tejto TV obmedzený — na hlasové vyhľadávanie použite mikrofón na klávesnici.",
+    sleepTimer: "Časovač vypnutia",
+    sleepTimerOff: "Vypnuté",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Prepnúť časovač vypnutia",
+    sleepTimerSetToast: "Časovač vypnutia: {minutes} min",
+    sleepTimerOffToast: "Časovač vypnutia: Vypnuté",
+    sleepTimerWarningToast: "Časovač vypnutia: zostáva 1 min",
+    sleepTimerEndedToast: "Časovač vypnutia skončil — prehrávanie pozastavené"
   },
   sponsorBlock: {
     askSkip: "OK · Preskočiť: {category}",

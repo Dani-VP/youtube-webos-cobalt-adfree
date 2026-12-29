@@ -123,7 +123,15 @@ export default {
     oledBlackThemeOff: 'Thème OLED noir pur : DÉSACTIVÉ',
     onScreenClockToast: 'Horloge à l’écran : {mode}',
     refreshPagePlaybackBlocked: 'Impossible d’actualiser pendant la lecture',
-    voiceImeFallbackHint: 'Micro direct restreint sur ce téléviseur — utilisez le micro du clavier pour la recherche vocale.'
+    voiceImeFallbackHint: 'Micro direct restreint sur ce téléviseur — utilisez le micro du clavier pour la recherche vocale.',
+    sleepTimer: "Minuteur de veille",
+    sleepTimerOff: "Désactivé",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Changer le minuteur de veille",
+    sleepTimerSetToast: "Minuteur de veille : {minutes} min",
+    sleepTimerOffToast: "Minuteur de veille : Désactivé",
+    sleepTimerWarningToast: "Minuteur de veille : 1 min restante",
+    sleepTimerEndedToast: "Minuteur de veille terminé — lecture en pause"
   },
   sponsorBlock: {
     askSkip: "OK · Passer {category}",

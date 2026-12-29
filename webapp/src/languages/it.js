@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: 'Tema OLED nero puro: OFF',
     onScreenClockToast: 'Orologio su schermo: {mode}',
     refreshPagePlaybackBlocked: 'Impossibile ricaricare durante la riproduzione',
-    voiceImeFallbackHint: 'Microfono diretto limitato su questa TV — usa il microfono della tastiera per la ricerca vocale.'
+    voiceImeFallbackHint: 'Microfono diretto limitato su questa TV — usa il microfono della tastiera per la ricerca vocale.',
+    sleepTimer: "Timer di spegnimento",
+    sleepTimerOff: "Disattivato",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Cambia timer di spegnimento",
+    sleepTimerSetToast: "Timer di spegnimento: {minutes} min",
+    sleepTimerOffToast: "Timer di spegnimento: Disattivato",
+    sleepTimerWarningToast: "Timer di spegnimento: 1 min rimanente",
+    sleepTimerEndedToast: "Timer di spegnimento terminato — riproduzione in pausa"
   },
   sponsorBlock: {
     askSkip: "OK · Salta {category}",

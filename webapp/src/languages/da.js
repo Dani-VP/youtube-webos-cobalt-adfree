@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Helt sorte OLED-menuer: Fra",
     onScreenClockToast: "Ur på skærmen: {mode}",
     refreshPagePlaybackBlocked: "Kan ikke genindlæse under afspilning",
-    voiceImeFallbackHint: "Direkte mikrofon er begrænset på dette TV — brug tastaturets mikrofon til stemmesøgning."
+    voiceImeFallbackHint: "Direkte mikrofon er begrænset på dette TV — brug tastaturets mikrofon til stemmesøgning.",
+    sleepTimer: "Sleep-timer",
+    sleepTimerOff: "Fra",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Skift sleep-timer",
+    sleepTimerSetToast: "Sleep-timer: {minutes} min",
+    sleepTimerOffToast: "Sleep-timer: Fra",
+    sleepTimerWarningToast: "Sleep-timer: 1 min tilbage",
+    sleepTimerEndedToast: "Sleep-timer sluttede — afspilning sat på pause"
   },
   sponsorBlock: {
     askSkip: "OK · Spring over: {category}",

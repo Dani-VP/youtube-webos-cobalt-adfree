@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Täysmustat OLED-valikot: Pois",
     onScreenClockToast: "Näyttökello: {mode}",
     refreshPagePlaybackBlocked: "Sivua ei voi päivittää toiston aikana",
-    voiceImeFallbackHint: "Suora mikrofoni on rajoitettu tässä televisiossa — käytä näppäimistön mikrofonia äänihakuun."
+    voiceImeFallbackHint: "Suora mikrofoni on rajoitettu tässä televisiossa — käytä näppäimistön mikrofonia äänihakuun.",
+    sleepTimer: "Uniajastin",
+    sleepTimerOff: "Pois",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Vaihda uniajastin",
+    sleepTimerSetToast: "Uniajastin: {minutes} min",
+    sleepTimerOffToast: "Uniajastin: Pois",
+    sleepTimerWarningToast: "Uniajastin: 1 min jäljellä",
+    sleepTimerEndedToast: "Uniajastin päättyi — toisto keskeytetty"
   },
   sponsorBlock: {
     askSkip: "OK · Ohita: {category}",

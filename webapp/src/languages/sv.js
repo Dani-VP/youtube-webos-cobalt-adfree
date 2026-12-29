@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Helsvarta OLED-menyer: Av",
     onScreenClockToast: "Klocka på skärmen: {mode}",
     refreshPagePlaybackBlocked: "Kan inte ladda om under uppspelning",
-    voiceImeFallbackHint: "Direkt mikrofon är begränsad på denna TV — använd tangentbordets mikrofon för röstsökning."
+    voiceImeFallbackHint: "Direkt mikrofon är begränsad på denna TV — använd tangentbordets mikrofon för röstsökning.",
+    sleepTimer: "Insomningstimer",
+    sleepTimerOff: "Av",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Växla insomningstimer",
+    sleepTimerSetToast: "Insomningstimer: {minutes} min",
+    sleepTimerOffToast: "Insomningstimer: Av",
+    sleepTimerWarningToast: "Insomningstimer: 1 min kvar",
+    sleepTimerEndedToast: "Insomningstimer avslutad — uppspelning pausad"
   },
   sponsorBlock: {
     askSkip: "OK · Hoppa över: {category}",

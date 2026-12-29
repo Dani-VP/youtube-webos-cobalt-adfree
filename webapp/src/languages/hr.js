@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Potpuno crni OLED izbornici: Isključeno",
     onScreenClockToast: "Sat na zaslonu: {mode}",
     refreshPagePlaybackBlocked: "Nije moguće osvježiti tijekom reprodukcije",
-    voiceImeFallbackHint: "Izravni mikrofon je ograničen na ovom TV-u — upotrijebite mikrofon na tipkovnici za glasovno pretraživanje."
+    voiceImeFallbackHint: "Izravni mikrofon je ograničen na ovom TV-u — upotrijebite mikrofon na tipkovnici za glasovno pretraživanje.",
+    sleepTimer: "Mjerač vremena za spavanje",
+    sleepTimerOff: "Isključeno",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Promijeni mjerač vremena za spavanje",
+    sleepTimerSetToast: "Mjerač vremena za spavanje: {minutes} min",
+    sleepTimerOffToast: "Mjerač vremena za spavanje: Isključeno",
+    sleepTimerWarningToast: "Mjerač vremena za spavanje: preostaje 1 min",
+    sleepTimerEndedToast: "Mjerač vremena za spavanje je istekao — reprodukcija pauzirana"
   },
   sponsorBlock: {
     askSkip: "OK · Preskoči: {category}",

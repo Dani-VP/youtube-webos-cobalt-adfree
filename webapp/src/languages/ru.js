@@ -143,7 +143,15 @@ export default {
     oledBlackThemeOff: 'Чёрная OLED-тема: ВЫКЛ.',
     onScreenClockToast: 'Часы на экране: {mode}',
     refreshPagePlaybackBlocked: 'Нельзя обновить во время воспроизведения',
-    voiceImeFallbackHint: 'Прямой микрофон ограничен на этом ТВ — используйте микрофон на клавиатуре для голосового поиска.'
+    voiceImeFallbackHint: 'Прямой микрофон ограничен на этом ТВ — используйте микрофон на клавиатуре для голосового поиска.',
+    sleepTimer: "Таймер сна",
+    sleepTimerOff: "Выкл.",
+    sleepTimerMinutes: "{minutes} мин",
+    actionSleepTimer: "Переключить таймер сна",
+    sleepTimerSetToast: "Таймер сна: {minutes} мин",
+    sleepTimerOffToast: "Таймер сна: Выкл.",
+    sleepTimerWarningToast: "Таймер сна: осталась 1 мин",
+    sleepTimerEndedToast: "Таймер сна завершён — воспроизведение на паузе"
   },
   sponsorBlock: {
     askSkip: "OK · Пропустить {category}",

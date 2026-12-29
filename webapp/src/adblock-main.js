@@ -27,6 +27,7 @@ import { installQueuePanel } from './queue-panel.mjs';
 import './queue-panel.css';
 import { queueText } from './languages/queue.mjs';
 import { userScriptStartVisualizerAutoStart } from './visualizer-auto-start.js';
+import { userScriptStartSleepTimer } from './sleep-timer.js';
 import { installVoiceImeHint } from './voice-ime-hint.mjs';
 import { text as langText } from './languages/index.js';
 
@@ -136,6 +137,7 @@ export async function startUserScript() {
     userScriptStartEndscreenCards();
     userScriptStartOnScreenClock();
     userScriptStartVisualizerAutoStart();
+    userScriptStartSleepTimer();
     installVoiceImeHint(window, document, {
       getMessage: () => langText('ui', 'voiceImeFallbackHint')
     });

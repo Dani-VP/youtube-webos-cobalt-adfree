@@ -123,7 +123,15 @@ export default {
     oledBlackThemeOff: 'Tema OLED negro puro: DESACTIVADO',
     onScreenClockToast: 'Reloj en pantalla: {mode}',
     refreshPagePlaybackBlocked: 'No se puede recargar durante la reproducción',
-    voiceImeFallbackHint: 'Micrófono directo restringido en este TV — usa el micrófono del teclado para buscar por voz.'
+    voiceImeFallbackHint: 'Micrófono directo restringido en este TV — usa el micrófono del teclado para buscar por voz.',
+    sleepTimer: "Temporizador de reposo",
+    sleepTimerOff: "Desactivado",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Cambiar temporizador de reposo",
+    sleepTimerSetToast: "Temporizador de reposo: {minutes} min",
+    sleepTimerOffToast: "Temporizador de reposo: Desactivado",
+    sleepTimerWarningToast: "Temporizador de reposo: queda 1 min",
+    sleepTimerEndedToast: "Temporizador de reposo finalizado — reproducción en pausa"
   },
   sponsorBlock: {
     askSkip: "OK · Saltar {category}",

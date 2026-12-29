@@ -44,6 +44,11 @@ import {
   VISUALIZER_AUTO_START_KEY,
   normalizeVisualizerAutoStartMinutes
 } from './visualizer-auto-start-controller.mjs';
+import {
+  SLEEP_TIMER_CHANGED_EVENT,
+  formatSleepTimerRemaining,
+  installSleepTimer
+} from './sleep-timer-controller.mjs';
 
 let lastTabIndex = 0;
 
@@ -254,6 +259,7 @@ export function userScriptStartUI() {
     menuOffset = 0;
     menuContent.style.top = '0';
     if (name === 'sponsorblock' && isContainerOpen()) refreshChannelExceptions();
+    if (name === 'playback' && isContainerOpen()) refreshSleepTimerDisplay();
   }
 
   function focusCategory(name = activePage) {
@@ -446,7 +452,7 @@ export function userScriptStartUI() {
   // Optional native controls and their legacy alternatives share the same slot.
   const menuLayout = {
     general: ['adblock', 'startupPage', 'autoLogin', 'muteStartupSound'],
-    playback: ['quality', 'disableAv1', 'nonDolbyGain', 'autoSubtitles', 'visualizerAutoStart'],
+    playback: ['quality', 'disableAv1', 'nonDolbyGain', 'autoSubtitles', 'visualizerAutoStart', 'sleepTimer'],
     appearance: ['oledTheme', 'hideLogo', 'shorts', 'hideEndscreenCards', 'dislikes',
       'dearrow', 'dearrowOptions', 'originalVideoTitles', 'clock', 'clockOptions'],
     sponsorblock: ['sponsorBlock', 'channelTitle', 'channelToggle', 'channelMenu',
@@ -1011,7 +1017,8 @@ export function userScriptStartUI() {
     toggle_oled_theme: 'actionToggleOledTheme',
     sponsorblock_skip: 'actionSponsorBlockSkip',
     toggle_clock: 'actionToggleClock',
-    toggle_queue: 'actionToggleQueue'
+    toggle_queue: 'actionToggleQueue',
+    sleep_timer: 'actionSleepTimer'
   };
   const COLOR_LABEL_KEYS = {
     red: 'buttonRed',
@@ -1155,6 +1162,13 @@ export function userScriptStartUI() {
       }
       case 'toggle_queue':
         return Boolean(window.__ytafVideoQueue?.togglePanel?.());
+      case 'sleep_timer': {
+        const timer = getSleepTimer();
+        if (!timer || typeof timer.cycleSleepTimer !== 'function') return false;
+        timer.cycleSleepTimer();
+        refreshSleepTimerDisplay();
+        return true;
+      }
       case 'visualizer':
       case 'screen_off':
         // Handled natively in C++ on builds with Ytaf.ColorBindings / Ytaf.BlueBindings.
@@ -1412,6 +1426,98 @@ export function userScriptStartUI() {
       callbackConfig(VISUALIZER_AUTO_START_KEY)
     )
   );
+
+  let sleepTimerUiTimer = null;
+
+  function clearSleepTimerUiTimer() {
+    if (sleepTimerUiTimer !== null) {
+      if (typeof clearTimeout === 'function') {
+        clearTimeout(sleepTimerUiTimer);
+      } else if (window && typeof window.clearTimeout === 'function') {
+        window.clearTimeout(sleepTimerUiTimer);
+      }
+      sleepTimerUiTimer = null;
+    }
+  }
+
+  function getSleepTimer() {
+    if (window.__ytafSleepTimer) {
+      return window.__ytafSleepTimer;
+    }
+    if (typeof installSleepTimer === 'function') {
+      window.__ytafSleepTimer = installSleepTimer({
+        doc: document,
+        win: window,
+        notify: showNotification,
+        getText: text
+      });
+    }
+    return window.__ytafSleepTimer || null;
+  }
+
+  const sleepTimerRow = document.createElement('div');
+  sleepTimerRow.classList.add('choice-wrapper');
+  const sleepTimerDesc = document.createElement('div');
+  sleepTimerDesc.classList.add('desc');
+  sleepTimerDesc.textContent = text('sleepTimer');
+  const sleepTimerControl = document.createElement('div');
+  sleepTimerControl.id = '__sleep_timer';
+  sleepTimerControl.classList.add('choice-value');
+  sleepTimerControl.tabIndex = 195;
+  sleepTimerControl.dataset.ytafControl = 'action';
+  sleepTimerControl.setAttribute('role', 'button');
+
+  function refreshSleepTimerDisplay() {
+    clearSleepTimerUiTimer();
+    const timer = window.__ytafSleepTimer;
+    const remainingMs =
+      timer && typeof timer.getSleepTimerRemainingMs === 'function'
+        ? timer.getSleepTimerRemainingMs()
+        : 0;
+    sleepTimerControl.textContent = formatSleepTimerRemaining(remainingMs, {
+      off: text('sleepTimerOff'),
+      minutes: text('sleepTimerMinutes')
+    });
+    if (isContainerOpen() && remainingMs > 0) {
+      const nextTickMs = Math.max(1000, ((remainingMs - 1) % 60000) + 100);
+      sleepTimerUiTimer = setTimeout(() => {
+        sleepTimerUiTimer = null;
+        if (isContainerOpen()) {
+          refreshSleepTimerDisplay();
+        }
+      }, nextTickMs);
+    }
+  }
+
+  const activateSleepTimerRow = () => {
+    const timer = getSleepTimer();
+    if (!timer || typeof timer.cycleSleepTimer !== 'function') return;
+    timer.cycleSleepTimer({ silent: true });
+    refreshSleepTimerDisplay();
+  };
+  sleepTimerControl.__ytafActivate = activateSleepTimerRow;
+  sleepTimerRow.appendChild(sleepTimerDesc);
+  sleepTimerRow.appendChild(sleepTimerControl);
+  sleepTimerRow.addEventListener(
+    'click',
+    (event) => {
+      if (Number(sleepTimerRow.dataset.ytafIgnoreClickUntil || 0) > Date.now()) {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (typeof sleepTimerControl.focus === 'function') sleepTimerControl.focus();
+      activateSleepTimerRow();
+    },
+    true
+  );
+  sleepTimerControl.addEventListener('focus', () => sleepTimerRow.classList.add('ytaf-focused'));
+  sleepTimerControl.addEventListener('blur', () => sleepTimerRow.classList.remove('ytaf-focused'));
+  refreshSleepTimerDisplay();
+  if (typeof document.addEventListener === 'function') {
+    document.addEventListener(SLEEP_TIMER_CHANGED_EVENT, refreshSleepTimerDisplay, true);
+  }
+  registerSetting('sleepTimer', sleepTimerRow);
   const tvInfo = readTvInformation(
     window.navigator && window.navigator.userAgent,
     window.screen,
@@ -1594,6 +1700,7 @@ export function userScriptStartUI() {
         : null;
     suspendSpatialNavigation();
     applyVisibleContainerStyles();
+    refreshSleepTimerDisplay();
     dispatchUiVisibilityChanged(true);
     menuOffset = 0;
     menuContent.style.top = '0';
@@ -1638,6 +1745,7 @@ export function userScriptStartUI() {
 
   function closeContainer() {
     console.info('Container: Hiding!');
+    clearSleepTimerUiTimer();
     if (menuScrollFrame !== null) {
       window.cancelAnimationFrame(menuScrollFrame);
       menuScrollFrame = null;

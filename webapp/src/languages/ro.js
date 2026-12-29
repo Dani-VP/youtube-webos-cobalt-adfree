@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Meniuri OLED negru pur: Oprit",
     onScreenClockToast: "Ceas pe ecran: {mode}",
     refreshPagePlaybackBlocked: "Reîncărcarea nu este posibilă în timpul redării",
-    voiceImeFallbackHint: "Microfonul direct este restricționat pe acest TV — folosiți microfonul tastaturii pentru căutare vocală."
+    voiceImeFallbackHint: "Microfonul direct este restricționat pe acest TV — folosiți microfonul tastaturii pentru căutare vocală.",
+    sleepTimer: "Temporizator de oprire",
+    sleepTimerOff: "Oprit",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Comută temporizatorul de oprire",
+    sleepTimerSetToast: "Temporizator de oprire: {minutes} min",
+    sleepTimerOffToast: "Temporizator de oprire: Oprit",
+    sleepTimerWarningToast: "Temporizator de oprire: 1 min rămas",
+    sleepTimerEndedToast: "Temporizatorul de oprire a expirat — redare pusă pe pauză"
   },
   sponsorBlock: {
     askSkip: "OK · Omite: {category}",

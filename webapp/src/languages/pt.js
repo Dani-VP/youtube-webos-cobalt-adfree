@@ -123,7 +123,15 @@ export default {
     oledBlackThemeOff: 'Tema OLED preto puro: DESATIVADO',
     onScreenClockToast: 'Relógio no ecrã: {mode}',
     refreshPagePlaybackBlocked: 'Não é possível recarregar durante a reprodução',
-    voiceImeFallbackHint: 'Microfone direto restrito nesta TV — use o microfone do teclado para falar.'
+    voiceImeFallbackHint: 'Microfone direto restrito nesta TV — use o microfone do teclado para falar.',
+    sleepTimer: "Temporizador de suspensão",
+    sleepTimerOff: "Desativado",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Alternar temporizador de suspensão",
+    sleepTimerSetToast: "Temporizador de suspensão: {minutes} min",
+    sleepTimerOffToast: "Temporizador de suspensão: Desativado",
+    sleepTimerWarningToast: "Temporizador de suspensão: resta 1 min",
+    sleepTimerEndedToast: "Temporizador de suspensão terminado — reprodução em pausa"
   },
   sponsorBlock: {
     askSkip: "OK · Saltar {category}",

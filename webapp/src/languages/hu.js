@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Tiszta fekete OLED-menük: Ki",
     onScreenClockToast: "Képernyőóra: {mode}",
     refreshPagePlaybackBlocked: "Lejátszás közben nem lehet frissíteni",
-    voiceImeFallbackHint: "A közvetlen mikrofon korlátozott ezen a TV-n — használd a billentyűzet mikrofonját a hangalapú kereséshez."
+    voiceImeFallbackHint: "A közvetlen mikrofon korlátozott ezen a TV-n — használd a billentyűzet mikrofonját a hangalapú kereséshez.",
+    sleepTimer: "Elalvásidőzítő",
+    sleepTimerOff: "Ki",
+    sleepTimerMinutes: "{minutes} perc",
+    actionSleepTimer: "Elalvásidőzítő léptetése",
+    sleepTimerSetToast: "Elalvásidőzítő: {minutes} perc",
+    sleepTimerOffToast: "Elalvásidőzítő: Ki",
+    sleepTimerWarningToast: "Elalvásidőzítő: 1 perc van hátra",
+    sleepTimerEndedToast: "Elalvásidőzítő lejárt — lejátszás szüneteltetve"
   },
   sponsorBlock: {
     askSkip: "OK · Átugrás: {category}",

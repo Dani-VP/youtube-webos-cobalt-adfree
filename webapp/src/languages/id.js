@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Menu OLED hitam pekat: Nonaktif",
     onScreenClockToast: "Jam di layar: {mode}",
     refreshPagePlaybackBlocked: "Tidak dapat memuat ulang saat pemutaran",
-    voiceImeFallbackHint: "Mikrofon langsung dibatasi di TV ini — gunakan mikrofon keyboard untuk pencarian suara."
+    voiceImeFallbackHint: "Mikrofon langsung dibatasi di TV ini — gunakan mikrofon keyboard untuk pencarian suara.",
+    sleepTimer: "Pengatur waktu tidur",
+    sleepTimerOff: "Nonaktif",
+    sleepTimerMinutes: "{minutes} menit",
+    actionSleepTimer: "Ganti pengatur waktu tidur",
+    sleepTimerSetToast: "Pengatur waktu tidur: {minutes} menit",
+    sleepTimerOffToast: "Pengatur waktu tidur: Nonaktif",
+    sleepTimerWarningToast: "Pengatur waktu tidur: tersisa 1 menit",
+    sleepTimerEndedToast: "Pengatur waktu tidur selesai — pemutaran dijeda"
   },
   sponsorBlock: {
     askSkip: "OK · Lewati: {category}",

@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "OLED 用の完全な黒のメニュー: オフ",
     onScreenClockToast: "画面上の時計: {mode}",
     refreshPagePlaybackBlocked: "再生中は再読み込みできません",
-    voiceImeFallbackHint: "このテレビでは直接マイクが制限されています。キーボードのマイクで音声検索してください。"
+    voiceImeFallbackHint: "このテレビでは直接マイクが制限されています。キーボードのマイクで音声検索してください。",
+    sleepTimer: "スリープタイマー",
+    sleepTimerOff: "オフ",
+    sleepTimerMinutes: "{minutes} 分",
+    actionSleepTimer: "スリープタイマー切替",
+    sleepTimerSetToast: "スリープタイマー: {minutes} 分",
+    sleepTimerOffToast: "スリープタイマー: オフ",
+    sleepTimerWarningToast: "スリープタイマー: 残り 1 分",
+    sleepTimerEndedToast: "スリープタイマー終了 — 再生を一時停止しました"
   },
   sponsorBlock: {
     askSkip: "OK · スキップ: {category}",

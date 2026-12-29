@@ -19,6 +19,11 @@ import {
   VISUALIZER_AUTO_START_KEY,
   normalizeVisualizerAutoStartMinutes
 } from '../src/visualizer-auto-start-controller.mjs';
+import {
+  SLEEP_TIMER_CHANGED_EVENT,
+  formatSleepTimerRemaining,
+  installSleepTimer
+} from '../src/sleep-timer-controller.mjs';
 
 import { LOCALES, loadLocale, loadLanguageHelpers } from './language-helpers.mjs';
 const QUALITY_KEYS = ['qualityPreference', 'qualityAuto', 'qualityMax'];
@@ -211,6 +216,11 @@ function renderUiForLocale(navigatorLanguages, initialQualityPreference = 'auto'
         ? 'Mozilla/5.0 (webOS.TV 6.5.0) Cobalt/23.lts.6.123-gold (unlike Gecko) Starboard/13, LG_TV_LM21A_ATSC_0/03.51.17 (LG, 55NANO80SPA)'
         : 'Mozilla/5.0 (X11; Linux x86_64) Cobalt/25.lts.60-gold (unlike Gecko) Starboard/14, SystemIntegratorName_PC_ChipsetModelNumber_2022/FirmwareVersion (BrandName, ModelName)' },
       screen: { width: 1920, height: 1080 },
+      setTimeout(callback, delay) {
+        if (delay === 0) callback();
+        return 1;
+      },
+      clearTimeout() {},
       cancelAnimationFrame(id) { frames.delete(id); },
       requestAnimationFrame(callback) {
         frames.set(++frameId, callback);
@@ -229,12 +239,16 @@ function renderUiForLocale(navigatorLanguages, initialQualityPreference = 'auto'
     normalizeOnScreenClockStyle,
     VISUALIZER_AUTO_START_KEY,
     normalizeVisualizerAutoStartMinutes,
+    SLEEP_TIMER_CHANGED_EVENT,
+    formatSleepTimerRemaining,
+    installSleepTimer,
     createSettingsHeader,
     console: { info() {}, warn() {}, error() {} },
     setTimeout(callback, delay) {
       if (delay === 0) callback();
       return 1;
     },
+    clearTimeout() {},
     Date,
     languageText: langContext.text,
     configRead: (key) => configValues[key],
@@ -936,7 +950,7 @@ test('green menu groups all settings in the intended DOM and D-pad order', () =>
     ]);
     assert.deepEqual(focusIds('playback'), [
       '__quality_preference', '__disable_av1', ...(native ? ['__non_dolby_gain'] : []),
-      '__auto_subtitles', '__visualizer_auto_start'
+      '__auto_subtitles', '__visualizer_auto_start', '__sleep_timer'
     ]);
     assert.deepEqual(focusIds('appearance'), [
       '__oled_black_theme', '__hide_youtube_logo', '__shorts', '__hide_endscreen_cards',
@@ -967,4 +981,36 @@ test('green menu groups all settings in the intended DOM and D-pad order', () =>
     assert.ok(remote.contains(ui.getElement('__button_map_reset')));
     assert.equal(focusIds('information').length, 9);
   }
+});
+
+test('Playback mounts localized sleep timer row and cycles across Off/15/30/45/60/90/120', () => {
+  const ui = renderUiForLocale(['en'], 'auto', true);
+  const playback = ui.getElement('__ytaf_page_playback');
+  const control = ui.getElement('__sleep_timer');
+  assert.ok(control, 'expected #__sleep_timer control');
+  assert.ok(playback.contains(control));
+  assert.equal(control.parentElement.children[0].textContent, 'Sleep timer');
+  assert.equal(control.textContent, 'Off');
+
+  ui.key('Green', 404);
+  ui.key('ArrowDown', 40);
+  ui.key('ArrowRight', 39);
+  for (let i = 0; i < 5; i += 1) {
+    ui.key('ArrowDown', 40);
+  }
+  assert.equal(ui.active(), control);
+
+  const expected = ['15 min', '30 min', '45 min', '60 min', '90 min', '120 min', 'Off'];
+  for (const label of expected) {
+    ui.key('Enter', 13);
+    assert.equal(control.textContent, label);
+  }
+
+  // German localization renders properly.
+  const de = renderUiForLocale(['de'], 'auto', false);
+  const deControl = de.getElement('__sleep_timer');
+  assert.equal(deControl.parentElement.children[0].textContent, 'Sleep-Timer');
+  assert.equal(deControl.textContent, 'Aus');
+  de.click('__sleep_timer');
+  assert.equal(deControl.textContent, '15 Min.');
 });

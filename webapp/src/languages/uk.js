@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Чисто чорні меню OLED: Вимкнено",
     onScreenClockToast: "Годинник на екрані: {mode}",
     refreshPagePlaybackBlocked: "Оновлення недоступне під час відтворення",
-    voiceImeFallbackHint: "Прямий мікрофон обмежено на цьому ТВ — використовуйте мікрофон на клавіатурі для голосового пошуку."
+    voiceImeFallbackHint: "Прямий мікрофон обмежено на цьому ТВ — використовуйте мікрофон на клавіатурі для голосового пошуку.",
+    sleepTimer: "Таймер сну",
+    sleepTimerOff: "Вимкнено",
+    sleepTimerMinutes: "{minutes} хв",
+    actionSleepTimer: "Перемкнути таймер сну",
+    sleepTimerSetToast: "Таймер сну: {minutes} хв",
+    sleepTimerOffToast: "Таймер сну: Вимкнено",
+    sleepTimerWarningToast: "Таймер сну: залишилась 1 хв",
+    sleepTimerEndedToast: "Таймер сну завершено — відтворення на паузі"
   },
   sponsorBlock: {
     askSkip: "OK · Пропустити: {category}",

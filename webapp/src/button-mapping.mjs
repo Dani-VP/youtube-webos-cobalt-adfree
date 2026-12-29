@@ -17,7 +17,8 @@ export const WEBAPP_ACTION_IDS = [
   'toggle_oled_theme',
   'sponsorblock_skip',
   'toggle_clock',
-  'toggle_queue'
+  'toggle_queue',
+  'sleep_timer'
 ];
 
 export const COLOR_ACTION_IDS = [

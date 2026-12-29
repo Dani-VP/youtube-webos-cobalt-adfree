@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "OLED 완전 검정 메뉴: 꺼짐",
     onScreenClockToast: "화면 시계: {mode}",
     refreshPagePlaybackBlocked: "재생 중에는 새로고침할 수 없습니다",
-    voiceImeFallbackHint: "이 TV에서는 직접 마이크가 제한됩니다. 키보드의 마이크 버튼으로 음성 검색하세요."
+    voiceImeFallbackHint: "이 TV에서는 직접 마이크가 제한됩니다. 키보드의 마이크 버튼으로 음성 검색하세요.",
+    sleepTimer: "취침 타이머",
+    sleepTimerOff: "꺼짐",
+    sleepTimerMinutes: "{minutes} 분",
+    actionSleepTimer: "취침 타이머 전환",
+    sleepTimerSetToast: "취침 타이머: {minutes} 분",
+    sleepTimerOffToast: "취침 타이머: 꺼짐",
+    sleepTimerWarningToast: "취침 타이머: 1 분 남음",
+    sleepTimerEndedToast: "취침 타이머 종료 — 재생이 일시정지되었습니다"
   },
   sponsorBlock: {
     askSkip: "OK · 건너뛰기: {category}",

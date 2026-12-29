@@ -123,7 +123,15 @@ export default {
     oledBlackThemeOff: 'Diepzwart OLED-thema: UIT',
     onScreenClockToast: 'Klok op scherm: {mode}',
     refreshPagePlaybackBlocked: 'Kan niet vernieuwen tijdens afspelen',
-    voiceImeFallbackHint: 'Directe microfoon is beperkt op deze tv — gebruik de microfoon van het toetsenbord voor spraakgestuurd zoeken.'
+    voiceImeFallbackHint: 'Directe microfoon is beperkt op deze tv — gebruik de microfoon van het toetsenbord voor spraakgestuurd zoeken.',
+    sleepTimer: "Slaaptimer",
+    sleepTimerOff: "Uit",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Slaaptimer wisselen",
+    sleepTimerSetToast: "Slaaptimer: {minutes} min",
+    sleepTimerOffToast: "Slaaptimer: Uit",
+    sleepTimerWarningToast: "Slaaptimer: nog 1 min",
+    sleepTimerEndedToast: "Slaaptimer afgelopen — afspelen gepauzeerd"
   },
   sponsorBlock: {
     askSkip: "OK · {category} overslaan",

@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: 'Tiefschwarzes OLED-Design: AUS',
     onScreenClockToast: 'Bildschirmuhr: {mode}',
     refreshPagePlaybackBlocked: 'Neu laden während der Wiedergabe nicht möglich',
-    voiceImeFallbackHint: 'Direktes Mikrofon auf diesem TV eingeschränkt — nutzen Sie das Tastaturmikrofon für die Sprachsuche.'
+    voiceImeFallbackHint: 'Direktes Mikrofon auf diesem TV eingeschränkt — nutzen Sie das Tastaturmikrofon für die Sprachsuche.',
+    sleepTimer: "Sleep-Timer",
+    sleepTimerOff: "Aus",
+    sleepTimerMinutes: "{minutes} Min.",
+    actionSleepTimer: "Sleep-Timer umschalten",
+    sleepTimerSetToast: "Sleep-Timer: {minutes} Min.",
+    sleepTimerOffToast: "Sleep-Timer: Aus",
+    sleepTimerWarningToast: "Sleep-Timer: noch 1 Min.",
+    sleepTimerEndedToast: "Sleep-Timer abgelaufen — Wiedergabe pausiert"
   },
   sponsorBlock: {
     askSkip: "OK · {category} überspringen",

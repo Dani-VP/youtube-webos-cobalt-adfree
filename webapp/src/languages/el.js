@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Κατάμαυρα μενού OLED: Ανενεργό",
     onScreenClockToast: "Ρολόι στην οθόνη: {mode}",
     refreshPagePlaybackBlocked: "Δεν γίνεται ανανέωση κατά την αναπαραγωγή",
-    voiceImeFallbackHint: "Το άμεσο μικρόφωνο είναι περιορισμένο σε αυτήν την TV — χρησιμοποιήστε το μικρόφωνο του πληκτρολογίου για φωνητική αναζήτηση."
+    voiceImeFallbackHint: "Το άμεσο μικρόφωνο είναι περιορισμένο σε αυτήν την TV — χρησιμοποιήστε το μικρόφωνο του πληκτρολογίου για φωνητική αναζήτηση.",
+    sleepTimer: "Χρονοδιακόπτης ύπνου",
+    sleepTimerOff: "Ανενεργό",
+    sleepTimerMinutes: "{minutes} λεπτά",
+    actionSleepTimer: "Εναλλαγή χρονοδιακόπτη ύπνου",
+    sleepTimerSetToast: "Χρονοδιακόπτης ύπνου: {minutes} λεπτά",
+    sleepTimerOffToast: "Χρονοδιακόπτης ύπνου: Ανενεργό",
+    sleepTimerWarningToast: "Χρονοδιακόπτης ύπνου: απομένει 1 λεπτό",
+    sleepTimerEndedToast: "Ο χρονοδιακόπτης ύπνου έληξε — η αναπαραγωγή τέθηκε σε παύση"
   },
   sponsorBlock: {
     askSkip: "OK · Παράλειψη: {category}",

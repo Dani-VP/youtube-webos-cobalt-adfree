@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Изцяло черни OLED менюта: Изкл.",
     onScreenClockToast: "Часовник на екрана: {mode}",
     refreshPagePlaybackBlocked: "Презареждането е невъзможно при възпроизвеждане",
-    voiceImeFallbackHint: "Директният микрофон е ограничен на този телевизор — използвайте микрофона на клавиатурата за гласово търсене."
+    voiceImeFallbackHint: "Директният микрофон е ограничен на този телевизор — използвайте микрофона на клавиатурата за гласово търсене.",
+    sleepTimer: "Таймер за заспиване",
+    sleepTimerOff: "Изкл.",
+    sleepTimerMinutes: "{minutes} мин",
+    actionSleepTimer: "Таймер за заспиване",
+    sleepTimerSetToast: "Таймер за заспиване: {minutes} мин",
+    sleepTimerOffToast: "Таймер за заспиване: Изкл.",
+    sleepTimerWarningToast: "Таймер за заспиване: остава 1 мин",
+    sleepTimerEndedToast: "Таймерът за заспиване изтече — възпроизвеждането е на пауза"
   },
   sponsorBlock: {
     askSkip: "OK · Пропусни: {category}",

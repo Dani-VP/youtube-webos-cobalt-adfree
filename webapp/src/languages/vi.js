@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Menu OLED đen tuyền: Tắt",
     onScreenClockToast: "Đồng hồ trên màn hình: {mode}",
     refreshPagePlaybackBlocked: "Không thể tải lại khi đang phát",
-    voiceImeFallbackHint: "Micro trực tiếp bị hạn chế trên TV này — hãy dùng micro trên bàn phím để tìm kiếm bằng giọng nói."
+    voiceImeFallbackHint: "Micro trực tiếp bị hạn chế trên TV này — hãy dùng micro trên bàn phím để tìm kiếm bằng giọng nói.",
+    sleepTimer: "Hẹn giờ tắt",
+    sleepTimerOff: "Tắt",
+    sleepTimerMinutes: "{minutes} phút",
+    actionSleepTimer: "Đổi hẹn giờ tắt",
+    sleepTimerSetToast: "Hẹn giờ tắt: {minutes} phút",
+    sleepTimerOffToast: "Hẹn giờ tắt: Tắt",
+    sleepTimerWarningToast: "Hẹn giờ tắt: còn 1 phút",
+    sleepTimerEndedToast: "Hẹn giờ tắt đã hết — đã tạm dừng phát"
   },
   sponsorBlock: {
     askSkip: "OK · Bỏ qua: {category}",

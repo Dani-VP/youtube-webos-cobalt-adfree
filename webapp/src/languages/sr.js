@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Потпуно црни OLED менији: Искључено",
     onScreenClockToast: "Сат на екрану: {mode}",
     refreshPagePlaybackBlocked: "Освежавање није могуће током репродукције",
-    voiceImeFallbackHint: "Директни микрофон је ограничен на овом ТВ-у — користите микрофон на тастатури за гласовну претрагу."
+    voiceImeFallbackHint: "Директни микрофон је ограничен на овом ТВ-у — користите микрофон на тастатури за гласовну претрагу.",
+    sleepTimer: "Тајмер за спавање",
+    sleepTimerOff: "Искључено",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Промени тајмер за спавање",
+    sleepTimerSetToast: "Тајмер за спавање: {minutes} min",
+    sleepTimerOffToast: "Тајмер за спавање: Искључено",
+    sleepTimerWarningToast: "Тајмер за спавање: преостаје 1 min",
+    sleepTimerEndedToast: "Тајмер за спавање је истекао — репродукција је паузирана"
   },
   sponsorBlock: {
     askSkip: "OK · Прескочи: {category}",

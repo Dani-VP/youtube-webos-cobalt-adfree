@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: 'Pure Black OLED theme: OFF',
     onScreenClockToast: 'On-screen clock: {mode}',
     refreshPagePlaybackBlocked: 'Cannot refresh during playback',
-    voiceImeFallbackHint: 'Direct mic restricted on this TV — use the keyboard mic to search by voice.'
+    voiceImeFallbackHint: 'Direct mic restricted on this TV — use the keyboard mic to search by voice.',
+    sleepTimer: "Sleep timer",
+    sleepTimerOff: "Off",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Cycle sleep timer",
+    sleepTimerSetToast: "Sleep timer: {minutes} min",
+    sleepTimerOffToast: "Sleep timer: Off",
+    sleepTimerWarningToast: "Sleep timer: 1 min remaining",
+    sleepTimerEndedToast: "Sleep timer ended — playback paused"
   },
   sponsorBlock: {
     askSkip: "OK · Skip {category}",

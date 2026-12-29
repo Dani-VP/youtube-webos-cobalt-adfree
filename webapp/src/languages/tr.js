@@ -142,7 +142,15 @@ export default {
     oledBlackThemeOff: "Tam siyah OLED menüleri: Kapalı",
     onScreenClockToast: "Ekran saati: {mode}",
     refreshPagePlaybackBlocked: "Oynatma sırasında yenilenemez",
-    voiceImeFallbackHint: "Bu TV'de doğrudan mikrofon kısıtlı — sesli arama için klavyedeki mikrofonu kullanın."
+    voiceImeFallbackHint: "Bu TV'de doğrudan mikrofon kısıtlı — sesli arama için klavyedeki mikrofonu kullanın.",
+    sleepTimer: "Uyku zamanlayıcısı",
+    sleepTimerOff: "Kapalı",
+    sleepTimerMinutes: "{minutes} dk",
+    actionSleepTimer: "Uyku zamanlayıcısını değiştir",
+    sleepTimerSetToast: "Uyku zamanlayıcısı: {minutes} dk",
+    sleepTimerOffToast: "Uyku zamanlayıcısı: Kapalı",
+    sleepTimerWarningToast: "Uyku zamanlayıcısı: 1 dk kaldı",
+    sleepTimerEndedToast: "Uyku zamanlayıcısı sona erdi — oynatma duraklatıldı"
   },
   sponsorBlock: {
     askSkip: "OK · Atla: {category}",

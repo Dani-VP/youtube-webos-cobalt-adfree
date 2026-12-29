@@ -18,6 +18,11 @@ import {
   VISUALIZER_AUTO_START_KEY,
   normalizeVisualizerAutoStartMinutes
 } from '../src/visualizer-auto-start-controller.mjs';
+import {
+  SLEEP_TIMER_CHANGED_EVENT,
+  formatSleepTimerRemaining,
+  installSleepTimer
+} from '../src/sleep-timer-controller.mjs';
 
 import { LOCALES, loadLocale, loadLanguageHelpers } from './language-helpers.mjs';
 
@@ -268,6 +273,7 @@ function createUiHarness(options = {}) {
       pendingTimers.push({ cb, delay });
       return pendingTimers.length;
     },
+    clearTimeout() {},
     cancelAnimationFrame(id) { frames.delete(id); },
     requestAnimationFrame(cb) { frames.set(++frameId, cb); return frameId; }
   };
@@ -287,8 +293,12 @@ function createUiHarness(options = {}) {
     normalizeOnScreenClockStyle,
     VISUALIZER_AUTO_START_KEY,
     normalizeVisualizerAutoStartMinutes,
+    SLEEP_TIMER_CHANGED_EVENT,
+    formatSleepTimerRemaining,
+    installSleepTimer,
     console: { info() {}, warn() {}, error() {} },
     setTimeout(cb, delay) { if (delay === 0) cb(); return 1; },
+    clearTimeout() {},
     Date,
     languageText: langContext.text,
     configRead: (key) => configValues[key],
@@ -1274,4 +1284,44 @@ test('refresh_page UI flow stops inline preview before SOFT_RELOAD_PAGE, aborts 
   uiBrowse.bodyClasses.add('WEB_PAGE_TYPE_WATCH');
   uiBrowse.flushTimers();
   assert.equal(uiBrowse.dispatchedCommands.length, 1);
+});
+
+test('sleep_timer action is bindable, persisted by config.js, and cycles Off->15->30->45->60->90->120->Off with toast', () => {
+  assert.ok(buttonMapping.WEBAPP_ACTION_IDS.includes('sleep_timer'));
+  assert.ok(buttonMapping.COLOR_ACTION_IDS.includes('sleep_timer'));
+  assert.ok(buttonMapping.DIGIT_ACTION_IDS.includes('sleep_timer'));
+  assert.equal(buttonMapping.actionToNativeColorMode('sleep_timer'), 3);
+
+  const cfg = loadConfigModule({
+    buttonMappings: {
+      red: { short: 'sleep_timer', double: 'unassigned', long: 'unassigned' },
+      '6': 'sleep_timer'
+    }
+  });
+  assert.equal(cfg.read('buttonMappings').red.short, 'sleep_timer');
+  assert.equal(cfg.read('buttonMappings')['6'], 'sleep_timer');
+
+  const mappings = buttonMapping.createDefaultButtonMappings();
+  mappings['6'] = 'sleep_timer';
+  const ui = createUiHarness({
+    bodyClasses: ['WEB_PAGE_TYPE_BROWSE'],
+    config: { buttonMappings: mappings }
+  });
+
+  const expectedSteps = [
+    { row: '15 min', toast: 'Sleep timer: 15 min' },
+    { row: '30 min', toast: 'Sleep timer: 30 min' },
+    { row: '45 min', toast: 'Sleep timer: 45 min' },
+    { row: '60 min', toast: 'Sleep timer: 60 min' },
+    { row: '90 min', toast: 'Sleep timer: 90 min' },
+    { row: '120 min', toast: 'Sleep timer: 120 min' },
+    { row: 'Off', toast: 'Sleep timer: Off' }
+  ];
+
+  for (const step of expectedSteps) {
+    const res = ui.pressKey({ key: '6', keyCode: 54 });
+    assert.equal(res.down.prevented, true);
+    assert.equal(ui.getElement('__sleep_timer').textContent, step.row);
+    assert.equal(ui.notifications.at(-1)?.msg, step.toast);
+  }
 });

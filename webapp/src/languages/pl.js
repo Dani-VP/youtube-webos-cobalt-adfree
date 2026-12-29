@@ -123,7 +123,15 @@ export default {
     oledBlackThemeOff: 'Motyw czystej czerni OLED: WYŁ.',
     onScreenClockToast: 'Zegar na ekranie: {mode}',
     refreshPagePlaybackBlocked: 'Nie można odświeżyć podczas odtwarzania',
-    voiceImeFallbackHint: 'Bezpośredni mikrofon jest ograniczony na tym telewizorze — użyj mikrofonu na klawiaturze do wyszukiwania głosowego.'
+    voiceImeFallbackHint: 'Bezpośredni mikrofon jest ograniczony na tym telewizorze — użyj mikrofonu na klawiaturze do wyszukiwania głosowego.',
+    sleepTimer: "Wyłącznik czasowy",
+    sleepTimerOff: "Wyłączony",
+    sleepTimerMinutes: "{minutes} min",
+    actionSleepTimer: "Przełącz wyłącznik czasowy",
+    sleepTimerSetToast: "Wyłącznik czasowy: {minutes} min",
+    sleepTimerOffToast: "Wyłącznik czasowy: Wyłączony",
+    sleepTimerWarningToast: "Wyłącznik czasowy: pozostała 1 min",
+    sleepTimerEndedToast: "Wyłącznik czasowy zakończył odliczanie — odtwarzanie wstrzymane"
   },
   sponsorBlock: {
     askSkip: "OK · Pomiń {category}",
