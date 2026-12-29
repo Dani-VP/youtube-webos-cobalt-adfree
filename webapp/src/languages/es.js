@@ -116,6 +116,7 @@ export default {
     actionToggleSubtitles: 'Alternar subtítulos',
     actionToggleOledTheme: 'Alternar tema OLED negro puro',
     actionSponsorBlockSkip: 'Salto manual de SponsorBlock',
+    actionSponsorBlockUndo: "Deshacer salto de SponsorBlock",
     actionToggleClock: 'Alternar reloj en pantalla',
     actionToggleQueue: 'Mostrar la cola como lista',
     buttonRestoreDefaults: 'Restaurar asignaciones predeterminadas',
@@ -132,6 +133,9 @@ export default {
     askSkip: "OK · Saltar {category}",
     highlightJump: 'Saltó al momento destacado',
     noSegmentToSkip: 'Nada que saltar',
+    undoSkipPrompt: "OK · Deshacer salto de {category}",
+    skipUndone: "Salto deshecho",
+    nothingToUndo: "Nada que deshacer",
     sponsor: 'patrocinador', intro: 'introducción', outro: 'final', interaction: 'interacción',
     selfpromo: 'autopromoción', music_offtopic: 'fuera de tema', preview: 'avance', filler: 'relleno',
     hook: 'saludo', skipping: 'Saltando'

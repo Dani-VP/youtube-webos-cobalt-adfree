@@ -111,6 +111,7 @@ const BUTTON_WEBAPP_ACTIONS = [
   'toggle_subtitles',
   'toggle_oled_theme',
   'sponsorblock_skip',
+  'sponsorblock_undo',
   'toggle_clock',
   'toggle_queue'
 ];

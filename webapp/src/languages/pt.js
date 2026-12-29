@@ -116,6 +116,7 @@ export default {
     actionToggleSubtitles: 'Alternar legendas',
     actionToggleOledTheme: 'Alternar tema OLED preto puro',
     actionSponsorBlockSkip: 'Salto manual do SponsorBlock',
+    actionSponsorBlockUndo: "Anular salto do SponsorBlock",
     actionToggleClock: 'Alternar relógio no ecrã',
     actionToggleQueue: 'Mostrar fila como playlist',
     buttonRestoreDefaults: 'Restaurar mapeamentos predefinidos',
@@ -132,6 +133,9 @@ export default {
     askSkip: "OK · Saltar {category}",
     highlightJump: 'Saltou para o destaque',
     noSegmentToSkip: 'Nada para saltar',
+    undoSkipPrompt: "OK · Anular salto ({category})",
+    skipUndone: "Salto anulado",
+    nothingToUndo: "Nada para anular",
     sponsor: 'patrocinador', intro: 'introdução', outro: 'encerramento', interaction: 'interação',
     selfpromo: 'autopromoção', music_offtopic: 'fora do assunto', preview: 'prévia', filler: 'conteúdo supérfluo',
     hook: 'saudação', skipping: 'A saltar'

@@ -16,6 +16,7 @@ export const WEBAPP_ACTION_IDS = [
   'toggle_subtitles',
   'toggle_oled_theme',
   'sponsorblock_skip',
+  'sponsorblock_undo',
   'toggle_clock',
   'toggle_queue'
 ];

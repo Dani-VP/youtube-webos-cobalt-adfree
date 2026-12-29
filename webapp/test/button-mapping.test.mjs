@@ -56,6 +56,10 @@ function createUiHarness(options = {}) {
   let reloadCount = 0;
   let subtitleCalls = 0;
   let sponsorSkipCalls = 0;
+  const sponsorUndoCalls = [];
+  let undoPromptConfirmCalls = 0;
+  let undoPromptClearCalls = 0;
+  let undoPromptActive = Boolean(options.undoPromptActive);
   const bodyClasses = new Set(options.bodyClasses || ['WEB_PAGE_TYPE_WATCH']);
   const appRoot = options.hasAppRoot === false
     ? null
@@ -256,6 +260,28 @@ function createUiHarness(options = {}) {
       manualSkipOrHighlight() {
         sponsorSkipCalls += 1;
         return options.sponsorSkipResult ?? 'skipped';
+      },
+      undoLastSkip(opts) {
+        sponsorUndoCalls.push(opts || null);
+        return options.sponsorUndoResult !== undefined ? options.sponsorUndoResult : true;
+      },
+      confirmPrompt() {
+        return false;
+      },
+      confirmUndoPrompt() {
+        if (!undoPromptActive) return false;
+        undoPromptActive = false;
+        undoPromptConfirmCalls += 1;
+        return true;
+      },
+      hasUndoPrompt() {
+        return undoPromptActive;
+      },
+      clearUndoPrompt() {
+        if (undoPromptActive) {
+          undoPromptActive = false;
+          undoPromptClearCalls += 1;
+        }
       }
     },
     navigator: { userAgent: 'Cobalt/25.lts.60-gold Starboard/14' },
@@ -358,6 +384,10 @@ function createUiHarness(options = {}) {
     getReloadCount: () => reloadCount,
     getSubtitleCalls: () => subtitleCalls,
     getSponsorSkipCalls: () => sponsorSkipCalls,
+    getSponsorUndoCalls: () => sponsorUndoCalls,
+    getUndoPromptConfirmCalls: () => undoPromptConfirmCalls,
+    getUndoPromptClearCalls: () => undoPromptClearCalls,
+    setUndoPromptActive: (val) => { undoPromptActive = Boolean(val); },
     dispatchKey,
     pressKey(props) {
       const down = dispatchKey('keydown', props);
@@ -688,6 +718,7 @@ test('all 9 locales define and translate new button mapping and SponsorBlock man
     'actionToggleSubtitles',
     'actionToggleOledTheme',
     'actionSponsorBlockSkip',
+    'actionSponsorBlockUndo',
     'actionToggleClock',
     'buttonRestoreDefaults',
     'buttonDefaultsRestored',
@@ -705,13 +736,18 @@ test('all 9 locales define and translate new button mapping and SponsorBlock man
       assert.ok(locale.ui[key].trim().length > 0, `${code}.ui.${key} empty`);
     }
     assert.ok(locale.ui.onScreenClockToast.includes('{mode}'), `${code}.ui.onScreenClockToast placeholder`);
-    for (const key of ['highlightJump', 'noSegmentToSkip']) {
+    for (const key of ['highlightJump', 'noSegmentToSkip', 'undoSkipPrompt', 'skipUndone', 'nothingToUndo']) {
       assert.equal(typeof locale.sponsorBlock[key], 'string', `${code}.sponsorBlock.${key}`);
       assert.ok(locale.sponsorBlock[key].trim().length > 0, `${code}.sponsorBlock.${key} empty`);
     }
+    assert.ok(
+      locale.sponsorBlock.undoSkipPrompt.includes('{category}'),
+      `${code}.sponsorBlock.undoSkipPrompt placeholder`
+    );
     if (code !== 'en') {
       assert.notEqual(locale.ui.buttonRestoreDefaults, en.ui.buttonRestoreDefaults, `${code} restore defaults`);
       assert.notEqual(locale.ui.actionRefreshPage, en.ui.actionRefreshPage, `${code} refresh page`);
+      assert.notEqual(locale.ui.actionSponsorBlockUndo, en.ui.actionSponsorBlockUndo, `${code} undo skip action`);
       assert.notEqual(
         locale.ui.refreshPagePlaybackBlocked,
         en.ui.refreshPagePlaybackBlocked,
@@ -1278,3 +1314,88 @@ test('refresh_page UI flow stops inline preview before SOFT_RELOAD_PAGE, aborts 
   uiBrowse.flushTimers();
   assert.equal(uiBrowse.dispatchedCommands.length, 1);
 });
+
+test('sponsorblock_undo normalizes cleanly and dispatches via digit and color bindings without leaking digits', () => {
+  assert.ok(buttonMapping.WEBAPP_ACTION_IDS.includes('sponsorblock_undo'));
+  assert.ok(buttonMapping.COLOR_ACTION_IDS.includes('sponsorblock_undo'));
+  assert.ok(buttonMapping.DIGIT_ACTION_IDS.includes('sponsorblock_undo'));
+
+  const mappings = buttonMapping.normalizeButtonMappings({
+    yellow: { short: 'sponsorblock_undo', double: 'unassigned', long: 'unassigned' },
+    '4': 'sponsorblock_undo'
+  });
+  assert.equal(mappings.yellow.short, 'sponsorblock_undo');
+  assert.equal(mappings['4'], 'sponsorblock_undo');
+
+  // Active undo via bound digit consumes keydown/keypress/keyup and passes notifyWhenEmpty.
+  const uiOk = createUiHarness({
+    config: { buttonMappings: mappings },
+    sponsorUndoResult: true
+  });
+  const down = uiOk.dispatchKey('keydown', { key: '4', keyCode: 52 });
+  const press = uiOk.dispatchKey('keypress', { key: '4', keyCode: 52 });
+  const up = uiOk.dispatchKey('keyup', { key: '4', keyCode: 52 });
+  assert.equal(uiOk.getSponsorUndoCalls().length, 1);
+  assert.equal(uiOk.getSponsorUndoCalls()[0].notifyWhenEmpty, true);
+  assert.equal(down.prevented, true);
+  assert.equal(down.immediateStopped, true);
+  assert.equal(press.prevented, true);
+  assert.equal(up.prevented, true);
+
+  // Active video with nothing to undo ('none') still consumes digit to prevent YouTube 40% seek.
+  const uiNone = createUiHarness({
+    config: { buttonMappings: mappings },
+    sponsorUndoResult: 'none'
+  });
+  const noneDown = uiNone.dispatchKey('keydown', { key: '4', keyCode: 52 });
+  assert.equal(uiNone.getSponsorUndoCalls().length, 1);
+  assert.equal(uiNone.getSponsorUndoCalls()[0].notifyWhenEmpty, true);
+  assert.equal(noneDown.prevented, true);
+  assert.equal(noneDown.immediateStopped, true);
+
+  // Native color gesture (yellow short) dispatches sponsorblock_undo.
+  const colorRes = uiOk.dispatchKey('keydown', {
+    keyCode: 405,
+    ctrlKey: true,
+    altKey: true,
+    shiftKey: false,
+    metaKey: false
+  });
+  assert.equal(colorRes.prevented, true);
+  assert.equal(uiOk.getSponsorUndoCalls().length, 2);
+
+  // Outside an active video (undoLastSkip returns false), the key is not swallowed.
+  const uiInactive = createUiHarness({
+    config: { buttonMappings: mappings },
+    sponsorUndoResult: false
+  });
+  const inactiveDown = uiInactive.dispatchKey('keydown', { key: '4', keyCode: 52 });
+  assert.equal(uiInactive.getSponsorUndoCalls().length, 1);
+  assert.equal(inactiveDown.prevented, false);
+  assert.equal(inactiveDown.immediateStopped, false);
+});
+
+test('undo prompt confirms on OK and dismisses passively on D-pad navigation or Back without swallowing keys', () => {
+  const ui = createUiHarness({ undoPromptActive: true });
+
+  // Pressing D-pad ArrowRight dismisses the undo prompt without consuming the event.
+  const nav = ui.dispatchKey('keydown', { key: 'ArrowRight', keyCode: 39 });
+  assert.equal(nav.prevented, false);
+  assert.equal(ui.getUndoPromptClearCalls(), 1);
+  assert.equal(ui.getUndoPromptConfirmCalls(), 0);
+
+  // Pressing Back also dismisses passively without swallowing the key.
+  ui.setUndoPromptActive(true);
+  const back = ui.dispatchKey('keydown', { key: 'Escape', keyCode: 27 });
+  assert.equal(back.prevented, false);
+  assert.equal(ui.getUndoPromptClearCalls(), 2);
+
+  // Pressing OK while undo prompt is visible confirms it and consumes the key press/release.
+  ui.setUndoPromptActive(true);
+  const okDown = ui.dispatchKey('keydown', { key: 'Enter', keyCode: 13 });
+  const okUp = ui.dispatchKey('keyup', { key: 'Enter', keyCode: 13 });
+  assert.equal(okDown.prevented, true);
+  assert.equal(okUp.prevented, true);
+  assert.equal(ui.getUndoPromptConfirmCalls(), 1);
+});
+

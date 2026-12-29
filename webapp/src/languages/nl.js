@@ -116,6 +116,7 @@ export default {
     actionToggleSubtitles: 'Ondertiteling wisselen',
     actionToggleOledTheme: 'Diepzwart OLED-thema wisselen',
     actionSponsorBlockSkip: 'SponsorBlock handmatig overslaan',
+    actionSponsorBlockUndo: "SponsorBlock-overslaan ongedaan maken",
     actionToggleClock: 'Klok op scherm wisselen',
     actionToggleQueue: 'Wachtrij als playlist tonen',
     buttonRestoreDefaults: 'Standaardinstellingen herstellen',
@@ -132,6 +133,9 @@ export default {
     askSkip: "OK · {category} overslaan",
     highlightJump: 'Naar hoogtepunt gesprongen',
     noSegmentToSkip: 'Niets om over te slaan',
+    undoSkipPrompt: "OK · {category} ongedaan maken",
+    skipUndone: "Overslaan ongedaan gemaakt",
+    nothingToUndo: "Niets om ongedaan te maken",
     sponsor: 'sponsor', intro: 'intro', outro: 'outro', interaction: 'interactie', selfpromo: 'zelfpromotie',
     music_offtopic: 'off-topic', preview: 'vooruitblik', filler: 'opvulling', hook: 'groet', skipping: 'Overslaan'
   }

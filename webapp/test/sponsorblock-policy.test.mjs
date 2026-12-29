@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   categoryAction, normalizeExceptions, channelAllowsSkip, currentChannel,
-  playbackVideoId, rememberChannel, eligibleSegments, segmentKey, enrichExceptions, displayChannelName
+  playbackVideoId, rememberChannel, eligibleSegments, segmentKey, isSegmentUndone, enrichExceptions, displayChannelName
 } from '../src/sponsorblock-policy.mjs';
 
 const id = 'UC' + 'a'.repeat(22);
@@ -51,6 +51,18 @@ test('marker/off modes never trigger any skip; ask is offered only once', () => 
   assert.deepEqual(result.auto,[segments[1]]);
   assert.equal(eligibleSegments(segments,12,action,{}, {[segmentKey(segments[0])]:true}).ask,undefined);
   assert.deepEqual(eligibleSegments(segments,21,action,{},{}).auto,[]);
+});
+
+test('undone segments are suppressed until playback passes their end timestamp', () => {
+  const sponsor = {category: 'sponsor', segment: [10, 20]};
+  const key = segmentKey(sponsor);
+  const undone = {[key]: 20};
+  const action = () => 'auto';
+  assert.equal(isSegmentUndone(undone, key, 11), true);
+  assert.equal(isSegmentUndone(undone, key, 19.9), true);
+  assert.equal(isSegmentUndone(undone, key, 20), false);
+  assert.deepEqual(eligibleSegments([sponsor], 11, action, {}, {}, undone).auto, []);
+  assert.deepEqual(eligibleSegments([sponsor], 11, action, {}, {}, {[key]: 10.5}).auto, [sponsor]);
 });
 
 test('prefer a verified name when live player metadata contains only a channel ID', () => {

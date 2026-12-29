@@ -116,6 +116,7 @@ export default {
     actionToggleSubtitles: 'Alternar legendas',
     actionToggleOledTheme: 'Alternar tema OLED preto puro',
     actionSponsorBlockSkip: 'Pular manualmente com SponsorBlock',
+    actionSponsorBlockUndo: "Desfazer pulo do SponsorBlock",
     actionToggleClock: 'Alternar relógio na tela',
     actionToggleQueue: 'Mostrar fila como playlist',
     buttonRestoreDefaults: 'Restaurar mapeamentos padrão',
@@ -132,6 +133,9 @@ export default {
     askSkip: "OK · Pular {category}",
     highlightJump: 'Pulou para o destaque',
     noSegmentToSkip: 'Nada para pular',
+    undoSkipPrompt: "OK · Desfazer pulo ({category})",
+    skipUndone: "Pulo desfeito",
+    nothingToUndo: "Nada para desfazer",
     sponsor: 'patrocinador', intro: 'introdução', outro: 'encerramento', interaction: 'interação',
     selfpromo: 'autopromoção', music_offtopic: 'fora do assunto', preview: 'prévia', filler: 'enrolação',
     hook: 'saudação', skipping: 'Pulando'

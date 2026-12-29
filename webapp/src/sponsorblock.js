@@ -1,3 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Undo-skip state and segment suppression adapted from foxi69/youtube-webos
+// (GPL-3.0-only), f757374cf03ca661f7553f8bf89e5dad9b0d6b9e, src/sponsorblock.js.
+
 import { configRead } from './config';
 import { showNotification } from './ui';
 import { text } from './languages/index.js';
@@ -10,7 +14,7 @@ import { getSponsorBlockSkipTarget } from './sponsorblock-skip-target.mjs';
 import { segmentsForVideo, skipSegmentsUrl } from './sponsorblock-request.mjs';
 
 import {
-  ACTIONS_KEY, EXCLUSIONS_KEY, categoryAction, currentChannel, playbackVideoId,
+  ACTIONS_KEY, EXCLUSIONS_KEY, UNDO_PROMPT_DURATION_MS, categoryAction, currentChannel, playbackVideoId,
   channelAllowsSkip, segmentKey, eligibleSegments
 } from './sponsorblock-policy.mjs';
 import { isNativeBackgroundOverlayActive } from './visualizer-auto-start-controller.mjs';
@@ -310,6 +314,11 @@ class SponsorBlockController {
   pendingPrompt = null;
   promptNode = null;
   promptUiBlocked = false;
+  lastAutoSkip = null;
+  undone = null;
+  pendingUndoPrompt = null;
+  undoPromptNode = null;
+  undoPromptTimeout = null;
 
   start() {
     this.syncVideoState();
@@ -325,6 +334,7 @@ class SponsorBlockController {
 
       // Reload the current video so enabled categories, markers and skipping agree.
       this.clearPrompt();
+      this.clearUndoPrompt();
       const currentVideoId = getCurrentVideoId();
       if (configRead('enableSponsorBlock') && currentVideoId) {
         this.loadVideo(currentVideoId);
@@ -334,13 +344,19 @@ class SponsorBlockController {
     document.addEventListener('ytaf-config-changed', this.configChangeHandler, true);
     this.uiVisibilityChangeHandler = (event) => {
       this.promptUiBlocked = Boolean(event.detail?.open);
-      if (this.promptUiBlocked) this.clearPrompt();
+      if (this.promptUiBlocked) {
+        this.clearPrompt();
+        this.clearUndoPrompt();
+      }
     };
     document.addEventListener('ytaf-ui-visibility-changed', this.uiVisibilityChangeHandler);
   }
 
   destroy() {
     this.clearPrompt();
+    this.clearUndoPrompt();
+    this.clearUndone();
+    this.lastAutoSkip = null;
     this.active = false;
     this.requestToken += 1;
 
@@ -412,6 +428,9 @@ class SponsorBlockController {
 
   reset() {
     this.clearPrompt();
+    this.clearUndoPrompt();
+    this.clearUndone();
+    this.lastAutoSkip = null;
     this.prompted = {};
     this.requestToken += 1;
     this.videoID = null;
@@ -638,6 +657,7 @@ class SponsorBlockController {
     }
 
     this.clearPrompt();
+    this.clearUndoPrompt();
     this.video = nextVideo;
     this.skipHandler = () => this.scheduleSkip();
     this.markerHandler = () => this.queueProgressBarCheck();
@@ -653,6 +673,9 @@ class SponsorBlockController {
 
   loadVideo(videoId) {
     this.clearPrompt();
+    this.clearUndoPrompt();
+    this.clearUndone();
+    this.lastAutoSkip = null;
     this.prompted = {};
     this.cancelSkipTimer();
     const requestToken = ++this.requestToken;
@@ -831,6 +854,87 @@ class SponsorBlockController {
     this.pendingPrompt = null;
   }
 
+  hasUndoPrompt() {
+    return Boolean(this.pendingUndoPrompt && this.undoPromptNode);
+  }
+
+  clearUndoPrompt() {
+    if (this.undoPromptTimeout !== null) {
+      window.clearTimeout(this.undoPromptTimeout);
+      this.undoPromptTimeout = null;
+    }
+    this.undoPromptNode?.parentNode?.removeChild(this.undoPromptNode);
+    this.undoPromptNode = null;
+    this.pendingUndoPrompt = null;
+  }
+
+  isUndone(segment) {
+    if (!this.undone) return false;
+    const key = typeof segment === 'string' ? segment : segmentKey(segment);
+    if (!key) return false;
+    const until = this.undone[key];
+    if (until === undefined) return false;
+    const time = this.video?.currentTime;
+    if (Number.isFinite(time) && time >= until) {
+      delete this.undone[key];
+      if (!Object.keys(this.undone).length) this.clearUndone();
+      return false;
+    }
+    return true;
+  }
+
+  pruneUndone(time = this.video?.currentTime) {
+    if (!this.undone || !Number.isFinite(time)) return;
+    const keys = Object.keys(this.undone);
+    let remaining = 0;
+    for (let i = 0; i < keys.length; i += 1) {
+      const key = keys[i];
+      if (time >= this.undone[key]) {
+        delete this.undone[key];
+      } else {
+        remaining += 1;
+      }
+    }
+    if (!remaining) this.clearUndone();
+  }
+
+  clearUndone() {
+    this.undone = null;
+  }
+
+  noteAutoSkip(from, to, segments) {
+    if (!this.videoID || !Number.isFinite(from) || !Number.isFinite(to) || to <= from) {
+      return;
+    }
+    const keys = [];
+    const addKey = (segment) => {
+      const key = segmentKey(segment);
+      if (key && !keys.includes(key)) keys.push(key);
+    };
+    for (let i = 0; i < segments.length; i += 1) {
+      addKey(segments[i]);
+    }
+    for (let i = 0; i < this.segments.length; i += 1) {
+      const seg = this.segments[i];
+      if (
+        seg &&
+        Array.isArray(seg.segment) &&
+        actionFor(seg.category) === 'auto' &&
+        seg.segment[0] < to &&
+        seg.segment[1] > from
+      ) {
+        addKey(seg);
+      }
+    }
+    this.lastAutoSkip = {
+      from,
+      to,
+      keys,
+      at: Date.now(),
+      videoId: this.videoID
+    };
+  }
+
   canSkip() {
     if (!this.videoID || !this.active || !configRead('enableSponsorBlock') || !this.video ||
         this.video.paused || this.video.ended || this.video.seeking ||
@@ -843,14 +947,20 @@ class SponsorBlockController {
     if (this.promptUiBlocked || isNativeBackgroundOverlayActive(window)) return false;
     const focus = document.activeElement;
     if (focus?.closest?.('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return false;
-    return !Array.from(document.querySelectorAll('[role="dialog"], [aria-modal="true"]')).some(node => {
-      const style = window.getComputedStyle(node);
-      return style.display !== 'none' && style.visibility !== 'hidden' &&
-        node.getClientRects().length && node.getAttribute('aria-hidden') !== 'true';
-    });
+    const overlays = document.querySelectorAll('[role="dialog"], [aria-modal="true"], .ytaf-queue-panel');
+    for (let i = 0; i < overlays.length; i += 1) {
+      const node = overlays[i];
+      if (!node || node.getAttribute?.('aria-hidden') === 'true') continue;
+      const style = window.getComputedStyle ? window.getComputedStyle(node) : null;
+      if (style && (style.display === 'none' || style.visibility === 'hidden')) continue;
+      const rects = typeof node.getClientRects === 'function' ? node.getClientRects() : null;
+      if (!rects || rects.length > 0) return false;
+    }
+    return true;
   }
 
   showPrompt(segment) {
+    this.clearUndoPrompt();
     const button = document.createElement('button');
     button.className = 'ytaf-sponsorblock-prompt';
     button.tabIndex = -1;
@@ -868,6 +978,32 @@ class SponsorBlockController {
     document.body.appendChild(button);
   }
 
+  showUndoPrompt(category) {
+    this.clearUndoPrompt();
+    if (!this.lastAutoSkip || !this.canPrompt() || !document.body) return false;
+
+    const button = document.createElement('button');
+    button.className = 'ytaf-sponsorblock-prompt ytaf-sponsorblock-undo-prompt';
+    button.tabIndex = -1;
+    button.textContent = text('sponsorBlock', 'undoSkipPrompt').replace('{category}', categoryLabel(category));
+    button.style.borderLeftColor = categoryColors[category] || '#ffe245';
+    button.addEventListener('mousedown', event => event.preventDefault());
+    button.addEventListener('click', event => {
+      event.preventDefault();
+      event.stopPropagation();
+      this.confirmUndoPrompt();
+    });
+    this.pendingUndoPrompt = {token: this.requestToken, video: this.video, videoId: this.videoID};
+    this.undoPromptNode = button;
+    document.body.appendChild(button);
+    const token = this.requestToken;
+    this.undoPromptTimeout = window.setTimeout(() => {
+      this.undoPromptTimeout = null;
+      if (token === this.requestToken) this.clearUndoPrompt();
+    }, UNDO_PROMPT_DURATION_MS);
+    return true;
+  }
+
   confirmPrompt() {
     const pending = this.pendingPrompt;
     if (!pending) return false;
@@ -880,7 +1016,78 @@ class SponsorBlockController {
     return this.performSkip([segment]);
   }
 
-  performSkip(segments) {
+  confirmUndoPrompt() {
+    const pending = this.pendingUndoPrompt;
+    if (!pending) return false;
+    const {token, video, videoId} = pending;
+    this.clearUndoPrompt();
+    if (token !== this.requestToken || video !== this.video || videoId !== this.videoID ||
+        !this.canSkip() || !this.canPrompt()) {
+      return false;
+    }
+    return this.undoLastSkip();
+  }
+
+  undoLastSkip(options = {}) {
+    const currentVideoId = getCurrentVideoId();
+    const inActivePlayback = Boolean(
+      this.videoID &&
+        this.active &&
+        this.video &&
+        !this.video.ended &&
+        this.videoID === currentVideoId
+    );
+    const last = this.lastAutoSkip;
+
+    if (last && this.videoID && last.videoId !== this.videoID) {
+      this.lastAutoSkip = null;
+      this.clearUndoPrompt();
+    }
+
+    if (!inActivePlayback) {
+      if (last && currentVideoId && last.videoId !== currentVideoId) {
+        this.lastAutoSkip = null;
+        this.clearUndoPrompt();
+      }
+      return false;
+    }
+
+    if (
+      !last ||
+      last.videoId !== this.videoID ||
+      !Number.isFinite(last.from) ||
+      !Number.isFinite(last.to) ||
+      !Array.isArray(last.keys) ||
+      !last.keys.length
+    ) {
+      if (options && options.notifyWhenEmpty) {
+        showNotification(text('sponsorBlock', 'nothingToUndo'), 1600, 'yellow');
+        return 'none';
+      }
+      return false;
+    }
+
+    this.lastAutoSkip = null;
+    this.clearUndoPrompt();
+    this.clearPrompt();
+    this.cancelSkipTimer();
+
+    const undone = this.undone || {};
+    for (let i = 0; i < last.keys.length; i += 1) {
+      const key = last.keys[i];
+      if (!key) continue;
+      delete this.skipped[key];
+      const existing = undone[key];
+      undone[key] = typeof existing === 'number' ? Math.max(existing, last.to) : last.to;
+    }
+    this.undone = Object.keys(undone).length ? undone : null;
+
+    this.video.currentTime = last.from;
+    showNotification(text('sponsorBlock', 'skipUndone'), 1600, 'yellow');
+    return true;
+  }
+
+  performSkip(segments, options = {}) {
     const currentTime = this.video.currentTime;
     const end = Math.max(...segments.map(segment => segment.segment[1]));
     const target = getSponsorBlockSkipTarget(end, this.video.duration, currentTime);
@@ -889,13 +1096,21 @@ class SponsorBlockController {
     this.video.currentTime = target;
     this.lastSkipText = `${segments[0].category} ${currentTime.toFixed(1)}-${end.toFixed(1)}`;
     showNotification(`${text('sponsorBlock', 'skipping')} ${categoryLabel(segments[0].category)}`, 1600, 'yellow');
+    if (options && options.auto) {
+      this.clearPrompt();
+      this.noteAutoSkip(currentTime, target, segments);
+      this.showUndoPrompt(segments[0].category);
+    } else {
+      this.lastAutoSkip = null;
+      this.clearUndoPrompt();
+    }
     return true;
   }
 
   skipCurrentSegment() {
     if (!this.canSkip()) return false;
-    const {auto} = eligibleSegments(this.segments, this.video.currentTime, actionFor, this.skipped, this.prompted);
-    return auto.length ? this.performSkip(auto) : this.confirmPrompt();
+    const {auto} = eligibleSegments(this.segments, this.video.currentTime, actionFor, this.skipped, this.prompted, this.undone);
+    return auto.length ? this.performSkip(auto, {auto: true}) : this.confirmPrompt();
   }
 
   manualSkipOrHighlight() {
@@ -925,6 +1140,8 @@ class SponsorBlockController {
             ? Math.max(0, Math.min(duration - 0.1, this.highlightTime))
             : this.highlightTime;
         if (Math.abs(currentTime - target) >= 0.5) {
+          this.lastAutoSkip = null;
+          this.clearUndoPrompt();
           this.video.currentTime = target;
           showNotification(text('sponsorBlock', 'highlightJump'), 1600, 'yellow');
           return 'highlight';
@@ -942,10 +1159,17 @@ class SponsorBlockController {
   }
 
   scheduleSkip() {
+    if (this.video && !this.video.seeking && Number.isFinite(this.video.currentTime)) {
+      this.pruneUndone(this.video.currentTime);
+    }
     if (!this.canSkip()) {
       this.cancelSkipTimer();
       this.clearPrompt();
+      this.clearUndoPrompt();
       return;
+    }
+    if (this.pendingUndoPrompt && (!this.canPrompt() || !this.lastAutoSkip || this.pendingUndoPrompt.videoId !== this.videoID)) {
+      this.clearUndoPrompt();
     }
     const time = this.video.currentTime;
     if (this.pendingPrompt) {
@@ -953,7 +1177,7 @@ class SponsorBlockController {
       if (time < start || time >= end - 0.15 || !this.canPrompt()) this.clearPrompt();
       else return;
     }
-    const {ask, auto} = eligibleSegments(this.segments, time, actionFor, this.skipped, this.prompted);
+    const {ask, auto} = eligibleSegments(this.segments, time, actionFor, this.skipped, this.prompted, this.undone);
     if (ask && this.canPrompt()) {
       this.cancelSkipTimer();
       this.showPrompt(ask);
@@ -961,12 +1185,16 @@ class SponsorBlockController {
     }
     if (auto.length) {
       this.cancelSkipTimer();
-      if (this.performSkip(auto)) return;
+      if (this.performSkip(auto, {auto: true})) return;
     }
 
-    const next = this.segments.find(segment =>
-      actionFor(segment.category) === 'auto' && !this.skipped[segmentKey(segment)] &&
-      segment.segment[0] > time);
+    const next = this.segments.find(segment => {
+      const key = segmentKey(segment);
+      return actionFor(segment.category) === 'auto' &&
+        !this.skipped[key] &&
+        !this.isUndone(key) &&
+        segment.segment[0] > time;
+    });
     if (!next) { this.cancelSkipTimer(); return; }
     const delay = (next.segment[0] - time) * 1000 / Math.max(0.1, this.video.playbackRate || 1);
     const deadline = Date.now() + delay;

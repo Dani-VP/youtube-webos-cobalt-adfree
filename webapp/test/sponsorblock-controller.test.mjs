@@ -8,26 +8,79 @@ import { getSponsorBlockSkipTarget } from '../src/sponsorblock-skip-target.mjs';
 
 const source = readFileSync(new URL('../src/sponsorblock.js', import.meta.url), 'utf8');
 const channelId = 'UC' + 'x'.repeat(22);
-function setup(action = 'ask') {
+function setup(action = 'ask', options = {}) {
   const hints = [];
-  const video = {currentTime: 11, duration: 100, paused: false, seeking: false, playbackRate: 1};
+  const notifications = [];
+  const timers = new Map();
+  let nextTimerId = 1;
+  let overlayActive = Boolean(options.overlayActive);
+  let queryNodes = options.queryNodes || [];
+  const video = {
+    currentTime: 11,
+    duration: 100,
+    paused: false,
+    ended: false,
+    seeking: false,
+    playbackRate: 1,
+    addEventListener() {},
+    removeEventListener() {}
+  };
   const config = {enableSponsorBlock: true, sponsorBlockActions: {sponsor: action}, sponsorBlockExcludedChannels: []};
-  const window = { location: {hash: '#/watch?v=abcdefghijk'}, clearTimeout() {}, setTimeout: () => 1,
-    ytInitialPlayerResponse: {videoDetails: {videoId: 'abcdefghijk',channelId}} };
-  const document = { body: {classList: {contains: key => key === 'WEB_PAGE_TYPE_WATCH'},
-    appendChild(node) { hints.push(node); node.parentNode = this; },
-    removeChild(node) { hints.splice(hints.indexOf(node),1); node.parentNode = null; }},
-    getElementById: () => null, querySelector: () => null, querySelectorAll: () => [],
-    createElement() { return {style: {}, addEventListener(type, cb) {this[type] = cb;}}; } };
-  const ctx = vm.createContext({...policy, window, document, getSponsorBlockSkipTarget,
-    configRead: name => config[name], showNotification() {}, text: (_, key) => key === 'askSkip' ? 'OK · {category}' : key,
-    categoryConfig: {sponsor: 'legacySponsor'}, categoryColors: {}, isNativeBackgroundOverlayActive: () => false});
+  const window = {
+    location: {hash: '#/watch?v=abcdefghijk'},
+    clearTimeout(id) { timers.delete(id); },
+    setTimeout(cb, delay) { const id = nextTimerId++; timers.set(id, {cb, delay}); return id; },
+    getComputedStyle: () => ({display: 'block', visibility: 'visible'}),
+    ytInitialPlayerResponse: {videoDetails: {videoId: 'abcdefghijk', channelId}}
+  };
+  const document = {
+    body: {
+      classList: {contains: key => key === 'WEB_PAGE_TYPE_WATCH'},
+      appendChild(node) { hints.push(node); node.parentNode = this; },
+      removeChild(node) {
+        const idx = hints.indexOf(node);
+        if (idx >= 0) hints.splice(idx, 1);
+        node.parentNode = null;
+      }
+    },
+    getElementById: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => queryNodes,
+    createElement() { return {style: {}, addEventListener(type, cb) { this[type] = cb; }}; }
+  };
+  const ctx = vm.createContext({
+    ...policy,
+    window,
+    document,
+    getSponsorBlockSkipTarget,
+    configRead: name => config[name],
+    showNotification(message, duration, variant) { notifications.push({message, duration, variant}); },
+    text: (_, key) => key === 'askSkip'
+      ? 'OK · {category}'
+      : key === 'undoSkipPrompt'
+        ? 'OK · Undo {category} skip'
+        : key,
+    categoryConfig: {sponsor: 'legacySponsor'},
+    categoryColors: {},
+    isNativeBackgroundOverlayActive: () => overlayActive
+  });
   vm.runInContext(source.slice(source.indexOf('function categoryLabel'), source.indexOf('function getVideoDuration')) +
     source.slice(source.indexOf('class SponsorBlockController')) +
     '\nthis.controller = new SponsorBlockController();', ctx);
   const controller = ctx.controller;
-  Object.assign(controller, {video, videoID:'abcdefghijk', segments:[{category:'sponsor',segment:[10,20]}]});
-  return {controller, video, config, hints, window, ctx};
+  Object.assign(controller, {video, videoID: 'abcdefghijk', segments: [{category: 'sponsor', segment: [10, 20]}]});
+  return {
+    controller,
+    video,
+    config,
+    hints,
+    notifications,
+    timers,
+    window,
+    ctx,
+    setOverlayActive(val) { overlayActive = Boolean(val); },
+    setQueryNodes(nodes) { queryNodes = nodes; }
+  };
 }
 
 test('ask hint leaves playback untouched until OK; OK consumes the prompt once', () => {
@@ -58,12 +111,21 @@ test('ignoring a hint never seeks; stale OK on a new video is rejected', () => {
   assert.equal(b.video.currentTime,11);
 });
 
-test('auto mode skips, marker and off modes do not, and exceptions override both skip modes', () => {
+test('auto mode skips (showing non-focusable undo prompt), marker and off modes do not, and exceptions override both skip modes', () => {
   for (const action of ['auto','markers','off']) {
     const {controller, video, hints} = setup(action);
     controller.scheduleSkip();
     assert.equal(video.currentTime, action === 'auto' ? 20 : 11);
-    assert.equal(hints.length,0);
+    assert.equal(controller.pendingPrompt, null);
+    if (action === 'auto') {
+      assert.equal(hints.length, 1);
+      assert.equal(controller.hasUndoPrompt(), true);
+      assert.equal(hints[0].tabIndex, -1);
+      assert.equal(hints[0].textContent, 'OK · Undo sponsor skip');
+    } else {
+      assert.equal(hints.length, 0);
+      assert.equal(controller.hasUndoPrompt(), false);
+    }
   }
   for (const action of ['auto','ask']) {
     const {controller, video, config, hints} = setup(action);
@@ -229,4 +291,190 @@ test('loadVideo requests by hash prefix and keeps only its own segments', () => 
   assert.equal(controller.segments, own);
   assert.equal(controller.fetchStatus, 'segments-loaded');
   assert.equal(controller.lastBody.includes('zzzzzzzzzzz'), false);
+});
+
+test('auto-skip records lastAutoSkip, undoLastSkip seeks back, prevents re-skip until segment end, and re-enables afterwards', () => {
+  const {controller, video, hints, notifications, timers} = setup('auto');
+  // Add a nested auto segment inside [10, 20] and a later auto segment at [40, 50].
+  controller.segments = [
+    {category: 'sponsor', segment: [10, 20]},
+    {category: 'sponsor', segment: [13, 17]},
+    {category: 'sponsor', segment: [40, 50]}
+  ];
+
+  controller.scheduleSkip();
+  assert.equal(video.currentTime, 20);
+  assert.ok(controller.lastAutoSkip);
+  assert.equal(controller.lastAutoSkip.from, 11);
+  assert.equal(controller.lastAutoSkip.to, 20);
+  assert.equal(controller.lastAutoSkip.videoId, 'abcdefghijk');
+  assert.equal(typeof controller.lastAutoSkip.at, 'number');
+  assert.deepEqual(Array.from(controller.lastAutoSkip.keys), ['sponsor:10:20', 'sponsor:13:17']);
+  assert.equal(hints.length, 1);
+
+  // Undo seeks back to 11, clears prompt and lastAutoSkip, and shows confirmation toast.
+  assert.equal(controller.undoLastSkip(), true);
+  assert.equal(video.currentTime, 11);
+  assert.equal(controller.lastAutoSkip, null);
+  assert.equal(hints.length, 0);
+  assert.equal(notifications.at(-1).message, 'skipUndone');
+
+  // Repeated 250ms polling / timeupdate calls inside [10, 20] must NOT re-skip either segment.
+  for (const t of [11, 12, 14, 16, 19.5]) {
+    video.currentTime = t;
+    controller.scheduleSkip();
+    assert.equal(video.currentTime, t);
+  }
+  // Only the later [40, 50] segment timer should be scheduled, not [13, 17].
+  assert.equal(timers.size, 1);
+  assert.equal(Math.round(Array.from(timers.values())[0].delay), (40 - 19.5) * 1000);
+
+  // Once playback passes segment end (20), undone entries clear and re-enable cleanly.
+  video.currentTime = 20.5;
+  controller.scheduleSkip();
+  assert.equal(controller.undone, null);
+
+  // Rewinding back into [10, 20] after passing its end auto-skips again cleanly.
+  video.currentTime = 11;
+  controller.scheduleSkip();
+  assert.equal(video.currentTime, 20);
+});
+
+test('undoLastSkip guards against missing video, different videoId, ended video, and empty state', () => {
+  const {controller, video, window, notifications} = setup('auto');
+  controller.scheduleSkip();
+  assert.equal(video.currentTime, 20);
+
+  // Different videoId in location rejects undo and clears stale lastAutoSkip.
+  window.location.hash = '#/watch?v=lmnopqrstuv';
+  assert.equal(controller.undoLastSkip(), false);
+  assert.equal(video.currentTime, 20);
+  assert.equal(controller.lastAutoSkip, null);
+
+  // Fresh auto-skip on current video, then missing video element.
+  window.location.hash = '#/watch?v=abcdefghijk';
+  controller.skipped = {};
+  video.currentTime = 11;
+  controller.scheduleSkip();
+  assert.ok(controller.lastAutoSkip);
+  controller.video = null;
+  assert.equal(controller.undoLastSkip(), false);
+
+  // Restoring video with ended=true returns false without toast.
+  controller.video = video;
+  video.ended = true;
+  const countBefore = notifications.length;
+  assert.equal(controller.undoLastSkip({notifyWhenEmpty: true}), false);
+  assert.equal(notifications.length, countBefore);
+
+  // Active video with no lastAutoSkip returns false by default, or 'none' + toast for button action.
+  video.ended = false;
+  controller.lastAutoSkip = null;
+  assert.equal(controller.undoLastSkip(), false);
+  assert.equal(controller.undoLastSkip({notifyWhenEmpty: true}), 'none');
+  assert.equal(notifications.at(-1).message, 'nothingToUndo');
+});
+
+test('undo state and timers clear cleanly on video change (loadVideo) and controller destroy', () => {
+  const {controller, video, hints, timers, ctx} = setup('auto');
+  Object.assign(ctx, {
+    categories: ['sponsor'],
+    sponsorblockAPI: 'https://example.test/api',
+    skipSegmentsUrl: request.skipSegmentsUrl,
+    segmentsForVideo: request.segmentsForVideo,
+    requestJSON() {}
+  });
+
+  controller.scheduleSkip();
+  assert.ok(controller.lastAutoSkip);
+  assert.equal(hints.length, 1);
+  assert.equal(timers.size, 1);
+
+  controller.loadVideo('lmnopqrstuv');
+  assert.equal(controller.lastAutoSkip, null);
+  assert.equal(controller.undone, null);
+  assert.equal(controller.hasUndoPrompt(), false);
+  assert.equal(hints.length, 0);
+  assert.equal(timers.size, 0);
+
+  // Also verify destroy() clears both lastAutoSkip, undone, and active undo prompt timer.
+  controller.videoID = 'abcdefghijk';
+  controller.segments = [{category: 'sponsor', segment: [10, 20]}];
+  video.currentTime = 11;
+  controller.scheduleSkip();
+  assert.equal(controller.undoLastSkip(), true);
+  assert.ok(controller.undone);
+  controller.lastAutoSkip = {from: 11, to: 20, keys: ['sponsor:10:20'], at: Date.now(), videoId: 'abcdefghijk'};
+  controller.showUndoPrompt('sponsor');
+  assert.equal(hints.length, 1);
+
+  controller.destroy();
+  assert.equal(controller.lastAutoSkip, null);
+  assert.equal(controller.undone, null);
+  assert.equal(controller.hasUndoPrompt(), false);
+  assert.equal(hints.length, 0);
+  assert.equal(timers.size, 0);
+});
+
+test('undo prompt respects canPrompt (native background overlay, settings modal, queue modal) and auto-dismisses', () => {
+  // 1. Native background overlay active -> auto-skip still works & records lastAutoSkip, but no prompt shown.
+  const overlay = setup('auto', {overlayActive: true});
+  overlay.controller.scheduleSkip();
+  assert.equal(overlay.video.currentTime, 20);
+  assert.ok(overlay.controller.lastAutoSkip);
+  assert.equal(overlay.hints.length, 0);
+  assert.equal(overlay.controller.hasUndoPrompt(), false);
+
+  // 2. Settings modal open -> prompt suppressed.
+  const settings = setup('auto');
+  settings.controller.promptUiBlocked = true;
+  settings.controller.scheduleSkip();
+  assert.equal(settings.video.currentTime, 20);
+  assert.ok(settings.controller.lastAutoSkip);
+  assert.equal(settings.hints.length, 0);
+
+  // 3. Queue modal open with a Cobalt-style non-iterable NodeList -> prompt suppressed.
+  const nonIterableList = {
+    0: {getAttribute: () => null, getClientRects: () => [{width: 400, height: 600}]},
+    length: 1
+  };
+  const queue = setup('auto', {queryNodes: nonIterableList});
+  queue.controller.scheduleSkip();
+  assert.equal(queue.video.currentTime, 20);
+  assert.ok(queue.controller.lastAutoSkip);
+  assert.equal(queue.hints.length, 0);
+
+  // 4. Normal playback: prompt auto-dismisses after UNDO_PROMPT_DURATION_MS, while lastAutoSkip remains for mapped button.
+  const normal = setup('auto');
+  normal.controller.scheduleSkip();
+  assert.equal(normal.hints.length, 1);
+  assert.equal(normal.timers.size, 1);
+  const [entry] = Array.from(normal.timers.values());
+  assert.equal(entry.delay, policy.UNDO_PROMPT_DURATION_MS);
+  entry.cb();
+  assert.equal(normal.hints.length, 0);
+  assert.equal(normal.controller.hasUndoPrompt(), false);
+  assert.ok(normal.controller.lastAutoSkip);
+  assert.equal(normal.controller.undoLastSkip(), true);
+  assert.equal(normal.video.currentTime, 11);
+
+  // 5. Clicking / confirming the Undo prompt triggers undoLastSkip once; pausing clears prompt so OK unpauses.
+  const clickCase = setup('auto');
+  clickCase.controller.scheduleSkip();
+  assert.equal(clickCase.hints.length, 1);
+  clickCase.hints[0].click({preventDefault() {}, stopPropagation() {}});
+  assert.equal(clickCase.video.currentTime, 11);
+  assert.equal(clickCase.hints.length, 0);
+  assert.equal(clickCase.controller.confirmUndoPrompt(), false);
+
+  const pausedCase = setup('auto');
+  pausedCase.controller.scheduleSkip();
+  assert.equal(pausedCase.hints.length, 1);
+  pausedCase.video.paused = true;
+  pausedCase.controller.scheduleSkip();
+  assert.equal(pausedCase.hints.length, 0);
+  assert.equal(pausedCase.controller.confirmUndoPrompt(), false);
+  // Dedicated remote button can still undo while paused.
+  assert.equal(pausedCase.controller.undoLastSkip(), true);
+  assert.equal(pausedCase.video.currentTime, 11);
 });

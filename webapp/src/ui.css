@@ -401,6 +401,12 @@
   cursor: pointer;
 }
 
+.ytaf-sponsorblock-undo-prompt {
+  border-left-color: #ffe245;
+  max-width: 42vw;
+  text-align: left;
+}
+
 /* Compact nested channel management, above the per-category modes. */
 .ytaf-channel-panel {
   margin: 4px 0 10px 12px;

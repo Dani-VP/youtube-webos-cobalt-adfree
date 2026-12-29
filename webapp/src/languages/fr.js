@@ -116,6 +116,7 @@ export default {
     actionToggleSubtitles: 'Afficher / masquer les sous-titres',
     actionToggleOledTheme: 'Activer / désactiver le thème OLED noir pur',
     actionSponsorBlockSkip: 'Passage manuel SponsorBlock',
+    actionSponsorBlockUndo: "Annuler le passage SponsorBlock",
     actionToggleClock: 'Afficher / masquer l’horloge',
     actionToggleQueue: 'Afficher la file comme une playlist',
     buttonRestoreDefaults: 'Rétablir les raccourcis par défaut',
@@ -132,6 +133,9 @@ export default {
     askSkip: "OK · Passer {category}",
     highlightJump: 'Allé au moment fort',
     noSegmentToSkip: 'Rien à passer',
+    undoSkipPrompt: "OK · Annuler le passage ({category})",
+    skipUndone: "Passage annulé",
+    nothingToUndo: "Rien à annuler",
     sponsor: 'sponsor', intro: 'introduction', outro: 'conclusion', interaction: 'interaction',
     selfpromo: 'autopromotion', music_offtopic: 'hors sujet', preview: 'aperçu', filler: 'digression',
     hook: 'salutation', skipping: 'Ignorer'

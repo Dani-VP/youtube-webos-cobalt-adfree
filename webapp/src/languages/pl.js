@@ -116,6 +116,7 @@ export default {
     actionToggleSubtitles: 'Przełącz napisy',
     actionToggleOledTheme: 'Przełącz motyw czystej czerni OLED',
     actionSponsorBlockSkip: 'Ręczne pominięcie SponsorBlock',
+    actionSponsorBlockUndo: "Cofnij pominięcie SponsorBlock",
     actionToggleClock: 'Przełącz zegar na ekranie',
     actionToggleQueue: 'Pokaż kolejkę jako playlistę',
     buttonRestoreDefaults: 'Przywróć domyślne przypisania',
@@ -132,6 +133,9 @@ export default {
     askSkip: "OK · Pomiń {category}",
     highlightJump: 'Przeskoczono do najważniejszego momentu',
     noSegmentToSkip: 'Brak segmentu do pominięcia',
+    undoSkipPrompt: "OK · Cofnij pominięcie ({category})",
+    skipUndone: "Cofnięto pominięcie",
+    nothingToUndo: "Nie ma czego cofnąć",
     sponsor: 'sponsor', intro: 'intro', outro: 'zakończenie', interaction: 'interakcja',
     selfpromo: 'autopromocja', music_offtopic: 'nie na temat', preview: 'zapowiedź', filler: 'wypełniacz',
     hook: 'powitanie', skipping: 'Pomijanie'

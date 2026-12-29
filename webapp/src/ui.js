@@ -1197,6 +1197,7 @@ export function userScriptStartUI() {
     toggle_subtitles: 'actionToggleSubtitles',
     toggle_oled_theme: 'actionToggleOledTheme',
     sponsorblock_skip: 'actionSponsorBlockSkip',
+    sponsorblock_undo: 'actionSponsorBlockUndo',
     toggle_clock: 'actionToggleClock',
     toggle_queue: 'actionToggleQueue'
   };
@@ -1316,6 +1317,12 @@ export function userScriptStartUI() {
           window.sponsorblock &&
             typeof window.sponsorblock.manualSkipOrHighlight === 'function' &&
             window.sponsorblock.manualSkipOrHighlight()
+        );
+      case 'sponsorblock_undo':
+        return Boolean(
+          window.sponsorblock &&
+            typeof window.sponsorblock.undoLastSkip === 'function' &&
+            window.sponsorblock.undoLastSkip({ notifyWhenEmpty: true })
         );
       case 'toggle_clock': {
         const currentMode = normalizeOnScreenClockMode(configRead('onScreenClockMode'));
@@ -1891,7 +1898,8 @@ export function userScriptStartUI() {
       sponsorActivationHeld = false;
     }
     if (!menuOpen && isActivationKey && evt.type === 'keydown' && !evt.repeat &&
-        !isNumericInputContext(evt) && window.sponsorblock?.confirmPrompt()) {
+        !isNumericInputContext(evt) &&
+        (window.sponsorblock?.confirmPrompt() || window.sponsorblock?.confirmUndoPrompt?.())) {
       sponsorActivationHeld = true;
       sponsorActivationAt = Date.now();
       evt.preventDefault();
@@ -1900,6 +1908,10 @@ export function userScriptStartUI() {
     }
 
     const isBackKey = evt.key === 'Escape' || evt.keyCode === 27 || evt.keyCode === 461 || evt.keyCode === 8;
+    if (!menuOpen && evt.type === 'keydown' && window.sponsorblock?.hasUndoPrompt?.() &&
+        (getDirectionFromEvent(evt) || isBackKey)) {
+      window.sponsorblock.clearUndoPrompt();
+    }
     if (isBackKey && (menuOpen || heldBack)) {
       evt.preventDefault();
       evt.stopPropagation();

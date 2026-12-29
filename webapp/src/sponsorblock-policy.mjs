@@ -1,6 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Undo-skip segment suppression model adapted from foxi69/youtube-webos
+// (GPL-3.0-only), f757374cf03ca661f7553f8bf89e5dad9b0d6b9e, src/sponsorblock.js.
+
 export const ACTIONS_KEY = 'sponsorBlockActions';
 export const EXCLUSIONS_KEY = 'sponsorBlockExcludedChannels';
 export const ACTIONS = ['auto', 'ask', 'markers', 'off'];
+export const UNDO_PROMPT_DURATION_MS = 5000;
 const VIDEO_ID = /^[\w-]{11}$/;
 const CHANNEL_ID = /^UC[\w-]{22}$/;
 
@@ -151,9 +156,20 @@ export function segmentKey(segment) {
   return [segment.category, ...segment.segment].join(':');
 }
 
-export function eligibleSegments(segments, time, actionFor, skipped, prompted) {
-  const active = segments.filter(segment => segment.segment[0] <= time &&
-    segment.segment[1] > time + 0.15 && !skipped[segmentKey(segment)]);
+export function isSegmentUndone(undone, key, time) {
+  if (!undone || !key) return false;
+  const until = undone instanceof Map ? undone.get(key) : undone[key];
+  return typeof until === 'number' && Number.isFinite(until) && time < until;
+}
+
+export function eligibleSegments(segments, time, actionFor, skipped, prompted, undone) {
+  const active = segments.filter(segment => {
+    const key = segmentKey(segment);
+    return segment.segment[0] <= time &&
+      segment.segment[1] > time + 0.15 &&
+      !skipped[key] &&
+      !isSegmentUndone(undone, key, time);
+  });
   return {
     ask: active.find(segment => actionFor(segment.category) === 'ask' && !prompted[segmentKey(segment)]),
     auto: active.filter(segment => actionFor(segment.category) === 'auto')
