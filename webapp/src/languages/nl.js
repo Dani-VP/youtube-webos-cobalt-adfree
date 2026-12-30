@@ -117,6 +117,7 @@ export default {
     actionToggleOledTheme: 'Diepzwart OLED-thema wisselen',
     actionSponsorBlockSkip: 'SponsorBlock handmatig overslaan',
     actionSponsorBlockUndo: "SponsorBlock-overslaan ongedaan maken",
+    sponsorBlockUndoPrompt: "Melding voor ongedaan maken van overslaan tonen",
     actionToggleClock: 'Klok op scherm wisselen',
     actionToggleQueue: 'Wachtrij als playlist tonen',
     buttonRestoreDefaults: 'Standaardinstellingen herstellen',

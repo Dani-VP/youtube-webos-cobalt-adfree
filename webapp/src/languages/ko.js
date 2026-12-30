@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "OLED 완전 검정 메뉴 (켜짐 / 꺼짐)",
     actionSponsorBlockSkip: "SponsorBlock: 건너뛰기",
     actionSponsorBlockUndo: "SponsorBlock: 건너뛰기 실행 취소",
+    sponsorBlockUndoPrompt: "건너뛰기 취소 안내 표시",
     actionToggleClock: "화면 시계 (켜짐 / 꺼짐)",
     actionToggleQueue: '대기열을 재생목록으로 표시',
     buttonRestoreDefaults: "기본 버튼 설정 복원",

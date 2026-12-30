@@ -117,6 +117,7 @@ export default {
     actionToggleOledTheme: 'Alternar tema OLED preto puro',
     actionSponsorBlockSkip: 'Salto manual do SponsorBlock',
     actionSponsorBlockUndo: "Anular salto do SponsorBlock",
+    sponsorBlockUndoPrompt: "Mostrar aviso para anular salto",
     actionToggleClock: 'Alternar relógio no ecrã',
     actionToggleQueue: 'Mostrar fila como playlist',
     buttonRestoreDefaults: 'Restaurar mapeamentos predefinidos',

@@ -25,7 +25,12 @@ function setup(action = 'ask', options = {}) {
     addEventListener() {},
     removeEventListener() {}
   };
-  const config = {enableSponsorBlock: true, sponsorBlockActions: {sponsor: action}, sponsorBlockExcludedChannels: []};
+  const config = {
+    enableSponsorBlock: true,
+    enableSponsorBlockUndoPrompt: Boolean(options.undoPromptEnabled),
+    sponsorBlockActions: {sponsor: action},
+    sponsorBlockExcludedChannels: []
+  };
   const window = {
     location: {hash: '#/watch?v=abcdefghijk'},
     clearTimeout(id) { timers.delete(id); },
@@ -111,24 +116,32 @@ test('ignoring a hint never seeks; stale OK on a new video is rejected', () => {
   assert.equal(b.video.currentTime,11);
 });
 
-test('auto mode skips (showing non-focusable undo prompt), marker and off modes do not, and exceptions override both skip modes', () => {
+test('auto mode skips silently by default (still recording lastAutoSkip), shows undo prompt only when opted in, and exceptions override both skip modes', () => {
+  // Default (enableSponsorBlockUndoPrompt: false): zero on-screen prompt, lastAutoSkip still recorded for button mapping.
   for (const action of ['auto','markers','off']) {
     const {controller, video, hints} = setup(action);
     controller.scheduleSkip();
     assert.equal(video.currentTime, action === 'auto' ? 20 : 11);
     assert.equal(controller.pendingPrompt, null);
+    assert.equal(hints.length, 0);
+    assert.equal(controller.hasUndoPrompt(), false);
     if (action === 'auto') {
-      assert.equal(hints.length, 1);
-      assert.equal(controller.hasUndoPrompt(), true);
-      assert.equal(hints[0].tabIndex, -1);
-      assert.equal(hints[0].textContent, 'OK · Undo sponsor skip');
-    } else {
-      assert.equal(hints.length, 0);
-      assert.equal(controller.hasUndoPrompt(), false);
+      assert.ok(controller.lastAutoSkip);
+      assert.equal(controller.undoLastSkip(), true);
+      assert.equal(video.currentTime, 11);
     }
   }
+  // Opt-in enabled (enableSponsorBlockUndoPrompt: true): auto mode shows non-focusable undo prompt.
+  const optedIn = setup('auto', {undoPromptEnabled: true});
+  optedIn.controller.scheduleSkip();
+  assert.equal(optedIn.video.currentTime, 20);
+  assert.equal(optedIn.hints.length, 1);
+  assert.equal(optedIn.controller.hasUndoPrompt(), true);
+  assert.equal(optedIn.hints[0].tabIndex, -1);
+  assert.equal(optedIn.hints[0].textContent, 'OK · Undo sponsor skip');
+
   for (const action of ['auto','ask']) {
-    const {controller, video, config, hints} = setup(action);
+    const {controller, video, config, hints} = setup(action, {undoPromptEnabled: true});
     config.sponsorBlockExcludedChannels = [{id:channelId,name:'Excluded'}];
     controller.scheduleSkip();
     assert.equal(video.currentTime,11);
@@ -294,7 +307,7 @@ test('loadVideo requests by hash prefix and keeps only its own segments', () => 
 });
 
 test('auto-skip records lastAutoSkip, undoLastSkip seeks back, prevents re-skip until segment end, and re-enables afterwards', () => {
-  const {controller, video, hints, notifications, timers} = setup('auto');
+  const {controller, video, hints, notifications, timers} = setup('auto', {undoPromptEnabled: true});
   // Add a nested auto segment inside [10, 20] and a later auto segment at [40, 50].
   controller.segments = [
     {category: 'sponsor', segment: [10, 20]},
@@ -376,7 +389,7 @@ test('undoLastSkip guards against missing video, different videoId, ended video,
 });
 
 test('undo state and timers clear cleanly on video change (loadVideo) and controller destroy', () => {
-  const {controller, video, hints, timers, ctx} = setup('auto');
+  const {controller, video, hints, timers, ctx} = setup('auto', {undoPromptEnabled: true});
   Object.assign(ctx, {
     categories: ['sponsor'],
     sponsorblockAPI: 'https://example.test/api',
@@ -392,6 +405,7 @@ test('undo state and timers clear cleanly on video change (loadVideo) and contro
 
   controller.loadVideo('lmnopqrstuv');
   assert.equal(controller.lastAutoSkip, null);
+  assert.equal(controller.pendingAutoSeek, null);
   assert.equal(controller.undone, null);
   assert.equal(controller.hasUndoPrompt(), false);
   assert.equal(hints.length, 0);
@@ -410,15 +424,72 @@ test('undo state and timers clear cleanly on video change (loadVideo) and contro
 
   controller.destroy();
   assert.equal(controller.lastAutoSkip, null);
+  assert.equal(controller.pendingAutoSeek, null);
   assert.equal(controller.undone, null);
   assert.equal(controller.hasUndoPrompt(), false);
   assert.equal(hints.length, 0);
   assert.equal(timers.size, 0);
 });
 
-test('undo prompt respects canPrompt (native background overlay, settings modal, queue modal) and auto-dismisses', () => {
+test('undo prompt survives Cobalt/Starfish seeking=true after auto-skip and accepts OK during seek, but clears on later manual seek', () => {
+  // Simulate a real HTMLMediaElement / Starfish seek: setting currentTime sets seeking=true
+  // and immediately dispatches timeupdate -> scheduleSkip() while seeking is still true.
+  const {controller, video, hints} = setup('auto', {undoPromptEnabled: true});
+  let time = 11;
+  Object.defineProperty(video, 'currentTime', {
+    get() { return time; },
+    set(next) {
+      time = next;
+      video.seeking = true;
+      // Synchronous timeupdate during seek start must NOT destroy the undo prompt.
+      controller.scheduleSkip();
+    },
+    configurable: true
+  });
+
+  controller.scheduleSkip();
+  assert.equal(video.currentTime, 20);
+  assert.equal(video.seeking, true);
+  assert.equal(hints.length, 1);
+  assert.equal(controller.hasUndoPrompt(), true);
+
+  // Repeated 250ms poll ticks while Starfish is still decoding the seek target keep the prompt alive.
+  controller.scheduleSkip();
+  controller.scheduleSkip();
+  assert.equal(hints.length, 1);
+  assert.equal(controller.hasUndoPrompt(), true);
+
+  // Confirming OK while our own auto-skip seek is still finishing works immediately.
+  assert.equal(controller.confirmUndoPrompt(), true);
+  assert.equal(video.currentTime, 11);
+  assert.equal(hints.length, 0);
+
+  // Case 2: Async seek start (queued pre-seek timeupdate with seeking=false, then Starfish enters seeking=true,
+  // then seek finishes seeking=false, then user manually scrubs seeking=true -> prompt clears).
+  const asyncCase = setup('auto', {undoPromptEnabled: true});
+  asyncCase.controller.scheduleSkip();
+  assert.equal(asyncCase.hints.length, 1);
+  // Pre-seek timeupdate while seeking is still false must not drop pendingAutoSeek.
+  asyncCase.controller.scheduleSkip();
+  // Starfish now enters seeking=true during our auto-skip -> prompt stays alive.
+  asyncCase.video.seeking = true;
+  asyncCase.controller.scheduleSkip();
+  assert.equal(asyncCase.hints.length, 1);
+  // Starfish finishes seeking -> pendingAutoSeek settles and prompt stays visible.
+  asyncCase.video.seeking = false;
+  asyncCase.controller.scheduleSkip();
+  assert.equal(asyncCase.hints.length, 1);
+  assert.equal(asyncCase.controller.pendingAutoSeek, null);
+  // Later user manual scrub -> seeking=true without pendingAutoSeek clears the undo prompt.
+  asyncCase.video.seeking = true;
+  asyncCase.controller.scheduleSkip();
+  assert.equal(asyncCase.hints.length, 0);
+  assert.equal(asyncCase.controller.hasUndoPrompt(), false);
+});
+
+test('undo prompt respects canPrompt (native background overlay, settings modal, queue modal, collapsed shells) and auto-dismisses', () => {
   // 1. Native background overlay active -> auto-skip still works & records lastAutoSkip, but no prompt shown.
-  const overlay = setup('auto', {overlayActive: true});
+  const overlay = setup('auto', {overlayActive: true, undoPromptEnabled: true});
   overlay.controller.scheduleSkip();
   assert.equal(overlay.video.currentTime, 20);
   assert.ok(overlay.controller.lastAutoSkip);
@@ -426,7 +497,7 @@ test('undo prompt respects canPrompt (native background overlay, settings modal,
   assert.equal(overlay.controller.hasUndoPrompt(), false);
 
   // 2. Settings modal open -> prompt suppressed.
-  const settings = setup('auto');
+  const settings = setup('auto', {undoPromptEnabled: true});
   settings.controller.promptUiBlocked = true;
   settings.controller.scheduleSkip();
   assert.equal(settings.video.currentTime, 20);
@@ -438,14 +509,28 @@ test('undo prompt respects canPrompt (native background overlay, settings modal,
     0: {getAttribute: () => null, getClientRects: () => [{width: 400, height: 600}]},
     length: 1
   };
-  const queue = setup('auto', {queryNodes: nonIterableList});
+  const queue = setup('auto', {queryNodes: nonIterableList, undoPromptEnabled: true});
   queue.controller.scheduleSkip();
   assert.equal(queue.video.currentTime, 20);
   assert.ok(queue.controller.lastAutoSkip);
   assert.equal(queue.hints.length, 0);
 
+  // 3b. Collapsed 0x0 or hidden YouTube TV dialog shell does NOT falsely suppress the undo prompt.
+  const collapsedDialogShell = {
+    0: {
+      getAttribute: () => null,
+      getBoundingClientRect: () => ({width: 0, height: 0}),
+      getClientRects: () => [{width: 0, height: 0}]
+    },
+    length: 1
+  };
+  const shellCase = setup('auto', {queryNodes: collapsedDialogShell, undoPromptEnabled: true});
+  shellCase.controller.scheduleSkip();
+  assert.equal(shellCase.video.currentTime, 20);
+  assert.equal(shellCase.hints.length, 1);
+
   // 4. Normal playback: prompt auto-dismisses after UNDO_PROMPT_DURATION_MS, while lastAutoSkip remains for mapped button.
-  const normal = setup('auto');
+  const normal = setup('auto', {undoPromptEnabled: true});
   normal.controller.scheduleSkip();
   assert.equal(normal.hints.length, 1);
   assert.equal(normal.timers.size, 1);
@@ -459,7 +544,7 @@ test('undo prompt respects canPrompt (native background overlay, settings modal,
   assert.equal(normal.video.currentTime, 11);
 
   // 5. Clicking / confirming the Undo prompt triggers undoLastSkip once; pausing clears prompt so OK unpauses.
-  const clickCase = setup('auto');
+  const clickCase = setup('auto', {undoPromptEnabled: true});
   clickCase.controller.scheduleSkip();
   assert.equal(clickCase.hints.length, 1);
   clickCase.hints[0].click({preventDefault() {}, stopPropagation() {}});
@@ -467,7 +552,7 @@ test('undo prompt respects canPrompt (native background overlay, settings modal,
   assert.equal(clickCase.hints.length, 0);
   assert.equal(clickCase.controller.confirmUndoPrompt(), false);
 
-  const pausedCase = setup('auto');
+  const pausedCase = setup('auto', {undoPromptEnabled: true});
   pausedCase.controller.scheduleSkip();
   assert.equal(pausedCase.hints.length, 1);
   pausedCase.video.paused = true;

@@ -110,6 +110,7 @@ function createUiHarness(options = {}) {
     buttonMappings: buttonMapping.createDefaultButtonMappings(),
     sponsorBlockExcludedChannels: [],
     enableSponsorBlock: true,
+    enableSponsorBlockUndoPrompt: false,
     enableSponsorBlockSponsor: true,
     enableSponsorBlockIntro: true,
     enableSponsorBlockOutro: true,
@@ -719,6 +720,7 @@ test('all 9 locales define and translate new button mapping and SponsorBlock man
     'actionToggleOledTheme',
     'actionSponsorBlockSkip',
     'actionSponsorBlockUndo',
+    'sponsorBlockUndoPrompt',
     'actionToggleClock',
     'buttonRestoreDefaults',
     'buttonDefaultsRestored',
@@ -748,6 +750,7 @@ test('all 9 locales define and translate new button mapping and SponsorBlock man
       assert.notEqual(locale.ui.buttonRestoreDefaults, en.ui.buttonRestoreDefaults, `${code} restore defaults`);
       assert.notEqual(locale.ui.actionRefreshPage, en.ui.actionRefreshPage, `${code} refresh page`);
       assert.notEqual(locale.ui.actionSponsorBlockUndo, en.ui.actionSponsorBlockUndo, `${code} undo skip action`);
+      assert.notEqual(locale.ui.sponsorBlockUndoPrompt, en.ui.sponsorBlockUndoPrompt, `${code} undo skip prompt toggle`);
       assert.notEqual(
         locale.ui.refreshPagePlaybackBlocked,
         en.ui.refreshPagePlaybackBlocked,
@@ -1399,3 +1402,37 @@ test('undo prompt confirms on OK and dismisses passively on D-pad navigation or 
   assert.equal(ui.getUndoPromptConfirmCalls(), 1);
 });
 
+test('SponsorBlock tab exposes opt-in undo prompt toggle defaulting to false in config.js', () => {
+  const ui = createUiHarness();
+  const page = ui.getElement('__ytaf_page_sponsorblock');
+  const toggle = ui.getElement('__sponsorblock_undo_prompt');
+  assert.ok(toggle, 'undo prompt checkbox should exist');
+  assert.ok(page.contains(toggle), 'undo prompt checkbox should be in SponsorBlock tab');
+  assert.equal(toggle.hasAttribute('checked'), false);
+  assert.equal(ui.getConfig('enableSponsorBlockUndoPrompt'), false);
+
+  ui.click('__sponsorblock_undo_prompt');
+  assert.equal(toggle.hasAttribute('checked'), true);
+  assert.equal(ui.getConfig('enableSponsorBlockUndoPrompt'), true);
+
+  ui.click('__sponsorblock_undo_prompt');
+  assert.equal(toggle.hasAttribute('checked'), false);
+  assert.equal(ui.getConfig('enableSponsorBlockUndoPrompt'), false);
+
+  // Verify config.js defaults enableSponsorBlockUndoPrompt to false and normalizes to boolean.
+  const configSource = readFileSync(new URL('../src/config.js', import.meta.url), 'utf8')
+    .replace(/export\s+function\s+/g, 'function ');
+  const storage = {};
+  const cfgCtx = vm.createContext({
+    window: { localStorage: storage, dispatchEvent() {} },
+    document: { dispatchEvent() {}, createEvent: () => ({ initEvent() {} }) },
+    CustomEvent,
+    console: { info() {}, warn() {}, error() {} }
+  });
+  vm.runInContext(configSource, cfgCtx);
+  assert.equal(cfgCtx.configRead('enableSponsorBlockUndoPrompt'), false);
+  cfgCtx.configWrite('enableSponsorBlockUndoPrompt', 1);
+  assert.equal(cfgCtx.configRead('enableSponsorBlockUndoPrompt'), true);
+  cfgCtx.configWrite('enableSponsorBlockUndoPrompt', 0);
+  assert.equal(cfgCtx.configRead('enableSponsorBlockUndoPrompt'), false);
+});

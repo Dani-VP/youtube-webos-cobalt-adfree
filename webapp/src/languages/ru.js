@@ -137,6 +137,7 @@ export default {
     actionToggleOledTheme: 'Переключить чёрную OLED-тему',
     actionSponsorBlockSkip: 'Ручной пропуск SponsorBlock',
     actionSponsorBlockUndo: "Отменить пропуск SponsorBlock",
+    sponsorBlockUndoPrompt: "Показывать подсказку отмены пропуска",
     actionToggleClock: 'Переключить часы на экране',
     actionToggleQueue: 'Показать очередь как плейлист',
     buttonRestoreDefaults: 'Сбросить к значениям по умолчанию',

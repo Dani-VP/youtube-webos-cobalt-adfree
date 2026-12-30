@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Helt sorte OLED-menuer (Til / Fra)",
     actionSponsorBlockSkip: "SponsorBlock: Spring over",
     actionSponsorBlockUndo: "SponsorBlock: Fortryd spring over",
+    sponsorBlockUndoPrompt: "Vis prompt til at fortryde spring over",
     actionToggleClock: "Ur på skærmen (Til / Fra)",
     actionToggleQueue: 'Vis køen som playliste',
     buttonRestoreDefaults: "Gendan standardknapper",

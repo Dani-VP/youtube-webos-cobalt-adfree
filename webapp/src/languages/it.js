@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: 'Attiva / disattiva tema OLED nero puro',
     actionSponsorBlockSkip: 'Salto manuale SponsorBlock',
     actionSponsorBlockUndo: "Annulla salto SponsorBlock",
+    sponsorBlockUndoPrompt: "Mostra avviso per annullare il salto",
     actionToggleClock: 'Attiva / disattiva orologio su schermo',
     actionToggleQueue: 'Mostra la coda come playlist',
     buttonRestoreDefaults: 'Ripristina assegnazioni predefinite',

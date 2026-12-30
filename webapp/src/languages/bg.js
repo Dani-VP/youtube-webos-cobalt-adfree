@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Изцяло черни OLED менюта (Вкл. / Изкл.)",
     actionSponsorBlockSkip: "SponsorBlock: Пропусни",
     actionSponsorBlockUndo: "SponsorBlock: Отмени пропускането",
+    sponsorBlockUndoPrompt: "Показвай подкана за отмяна на пропускането",
     actionToggleClock: "Часовник на екрана (Вкл. / Изкл.)",
     actionToggleQueue: 'Показване на опашката като плейлист',
     buttonRestoreDefaults: "Възстанови стандартните функции",

@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Menu OLED hitam pekat (Aktif / Nonaktif)",
     actionSponsorBlockSkip: "SponsorBlock: Lewati",
     actionSponsorBlockUndo: "SponsorBlock: Urungkan lewati",
+    sponsorBlockUndoPrompt: "Tampilkan pesan urungkan lewati",
     actionToggleClock: "Jam di layar (Aktif / Nonaktif)",
     actionToggleQueue: 'Tampilkan antrean sebagai playlist',
     buttonRestoreDefaults: "Pulihkan tombol bawaan",

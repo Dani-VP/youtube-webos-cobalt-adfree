@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Täysmustat OLED-valikot (Päällä / Pois)",
     actionSponsorBlockSkip: "SponsorBlock: Ohita",
     actionSponsorBlockUndo: "SponsorBlock: Kumoa ohitus",
+    sponsorBlockUndoPrompt: "Näytä ohituksen kumoamiskehote",
     actionToggleClock: "Näyttökello (Päällä / Pois)",
     actionToggleQueue: 'Näytä jono soittolistana',
     buttonRestoreDefaults: "Palauta oletuspainikkeet",

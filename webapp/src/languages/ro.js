@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Meniuri OLED negru pur (Pornit / Oprit)",
     actionSponsorBlockSkip: "SponsorBlock: Omite",
     actionSponsorBlockUndo: "SponsorBlock: Anulează omiterea",
+    sponsorBlockUndoPrompt: "Afișează mesajul de anulare a omiterii",
     actionToggleClock: "Ceas pe ecran (Pornit / Oprit)",
     actionToggleQueue: 'Afișează coada ca playlist',
     buttonRestoreDefaults: "Restabilește butoanele implicite",

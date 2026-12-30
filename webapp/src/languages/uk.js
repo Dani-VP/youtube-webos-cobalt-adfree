@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Чисто чорні меню OLED (Увімкнено / Вимкнено)",
     actionSponsorBlockSkip: "SponsorBlock: Пропустити",
     actionSponsorBlockUndo: "SponsorBlock: Скасувати пропуск",
+    sponsorBlockUndoPrompt: "Показувати підказку скасування пропуску",
     actionToggleClock: "Годинник на екрані (Увімкнено / Вимкнено)",
     actionToggleQueue: 'Показати чергу як плейлист',
     buttonRestoreDefaults: "Відновити стандартні призначення",

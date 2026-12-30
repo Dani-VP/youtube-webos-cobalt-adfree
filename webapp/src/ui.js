@@ -476,7 +476,7 @@ export function userScriptStartUI() {
     ],
     appearance: ['oledTheme', 'hideLogo', 'shorts', 'hideEndscreenCards', 'dislikes',
       'dearrow', 'dearrowOptions', 'originalVideoTitles', 'clock', 'clockOptions'],
-    sponsorblock: ['sponsorBlock', 'channelTitle', 'channelToggle', 'channelMenu',
+    sponsorblock: ['sponsorBlock', 'sponsorBlockUndoPrompt', 'channelTitle', 'channelToggle', 'channelMenu',
       'channelExceptions', 'sponsorBlockCategories'],
     remote: [
       'buttonMapGreen',
@@ -992,6 +992,14 @@ export function userScriptStartUI() {
       text('sponsorblock'),
       configRead('enableSponsorBlock'),
       callbackConfig('enableSponsorBlock')
+    )
+  );
+  registerSetting('sponsorBlockUndoPrompt',
+    checkboxTools.add(
+      '__sponsorblock_undo_prompt',
+      text('sponsorBlockUndoPrompt'),
+      configRead('enableSponsorBlockUndoPrompt'),
+      callbackConfig('enableSponsorBlockUndoPrompt')
     )
   );
 

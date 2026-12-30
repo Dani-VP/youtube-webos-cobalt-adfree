@@ -136,6 +136,7 @@ export default {
     actionToggleOledTheme: "Menu OLED đen tuyền (Bật / Tắt)",
     actionSponsorBlockSkip: "SponsorBlock: Bỏ qua",
     actionSponsorBlockUndo: "SponsorBlock: Hoàn tác bỏ qua",
+    sponsorBlockUndoPrompt: "Hiện thông báo hoàn tác bỏ qua",
     actionToggleClock: "Đồng hồ trên màn hình (Bật / Tắt)",
     actionToggleQueue: 'Hiện hàng đợi dưới dạng danh sách phát',
     buttonRestoreDefaults: "Khôi phục phím mặc định",

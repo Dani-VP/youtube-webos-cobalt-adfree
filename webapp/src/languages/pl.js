@@ -117,6 +117,7 @@ export default {
     actionToggleOledTheme: 'Przełącz motyw czystej czerni OLED',
     actionSponsorBlockSkip: 'Ręczne pominięcie SponsorBlock',
     actionSponsorBlockUndo: "Cofnij pominięcie SponsorBlock",
+    sponsorBlockUndoPrompt: "Pokazuj podpowiedź cofnięcia pominięcia",
     actionToggleClock: 'Przełącz zegar na ekranie',
     actionToggleQueue: 'Pokaż kolejkę jako playlistę',
     buttonRestoreDefaults: 'Przywróć domyślne przypisania',
