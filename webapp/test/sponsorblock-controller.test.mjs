@@ -15,6 +15,8 @@ function setup(action = 'ask', options = {}) {
   let nextTimerId = 1;
   let overlayActive = Boolean(options.overlayActive);
   let queryNodes = options.queryNodes || [];
+  let sidesheets = options.sidesheets || [];
+  let ytafContainer = options.ytafContainer || null;
   const video = {
     currentTime: 11,
     duration: 100,
@@ -33,12 +35,15 @@ function setup(action = 'ask', options = {}) {
   };
   const window = {
     location: {hash: '#/watch?v=abcdefghijk'},
+    innerWidth: options.innerWidth || 1920,
+    innerHeight: options.innerHeight || 1080,
     clearTimeout(id) { timers.delete(id); },
     setTimeout(cb, delay) { const id = nextTimerId++; timers.set(id, {cb, delay}); return id; },
-    getComputedStyle: () => ({display: 'block', visibility: 'visible'}),
+    getComputedStyle: (node) => node?._computedStyle || {display: 'block', visibility: 'visible'},
     ytInitialPlayerResponse: {videoDetails: {videoId: 'abcdefghijk', channelId}}
   };
   const document = {
+    activeElement: options.activeElement || null,
     body: {
       classList: {contains: key => key === 'WEB_PAGE_TYPE_WATCH'},
       appendChild(node) { hints.push(node); node.parentNode = this; },
@@ -49,8 +54,8 @@ function setup(action = 'ask', options = {}) {
       }
     },
     getElementById: () => null,
-    querySelector: () => null,
-    querySelectorAll: () => queryNodes,
+    querySelector: (selector) => selector === '.ytaf-ui-container' ? ytafContainer : null,
+    querySelectorAll: (selector) => selector === 'ytlr-animated-overlay > div' ? sidesheets : queryNodes,
     createElement() { return {style: {}, addEventListener(type, cb) { this[type] = cb; }}; }
   };
   const ctx = vm.createContext({
@@ -82,9 +87,12 @@ function setup(action = 'ask', options = {}) {
     notifications,
     timers,
     window,
+    document,
     ctx,
     setOverlayActive(val) { overlayActive = Boolean(val); },
-    setQueryNodes(nodes) { queryNodes = nodes; }
+    setQueryNodes(nodes) { queryNodes = nodes; },
+    setSidesheets(nodes) { sidesheets = nodes; },
+    setYtafContainer(node) { ytafContainer = node; }
   };
 }
 
@@ -563,3 +571,109 @@ test('undo prompt respects canPrompt (native background overlay, settings modal,
   assert.equal(pausedCase.controller.undoLastSkip(), true);
   assert.equal(pausedCase.video.currentTime, 11);
 });
+
+test('undo prompt is suppressed and OK is never intercepted when YTAF settings modal (.ytaf-ui-container) is open', () => {
+  // 1. .ytaf-ui-container already open at skip time (even without ytaf-ui-visibility-changed event).
+  const openContainer = {
+    style: {display: 'block', visibility: 'visible'},
+    _computedStyle: {display: 'block', visibility: 'visible'}
+  };
+  const alreadyOpen = setup('auto', {undoPromptEnabled: true, ytafContainer: openContainer});
+  alreadyOpen.controller.scheduleSkip();
+  assert.equal(alreadyOpen.video.currentTime, 20);
+  assert.equal(alreadyOpen.hints.length, 0);
+  assert.equal(alreadyOpen.controller.hasUndoPrompt(), false);
+  assert.equal(alreadyOpen.controller.confirmUndoPrompt(), false);
+
+  // 2. .ytaf-ui-container closed at skip time, then opened during the 5s undo window:
+  //    confirmUndoPrompt() rejects OK immediately (even before next scheduleSkip tick) and clears prompt.
+  const menuContainer = {
+    style: {display: 'none', visibility: 'hidden'},
+    _computedStyle: {display: 'none', visibility: 'hidden'}
+  };
+  const openedAfter = setup('auto', {undoPromptEnabled: true, ytafContainer: menuContainer});
+  openedAfter.controller.scheduleSkip();
+  assert.equal(openedAfter.hints.length, 1);
+  assert.equal(openedAfter.controller.hasUndoPrompt(), true);
+
+  menuContainer.style.display = 'block';
+  menuContainer.style.visibility = 'visible';
+  menuContainer._computedStyle = {display: 'block', visibility: 'visible'};
+  assert.equal(openedAfter.controller.confirmUndoPrompt(), false);
+  assert.equal(openedAfter.video.currentTime, 20);
+  assert.equal(openedAfter.hints.length, 0);
+  assert.equal(openedAfter.controller.hasUndoPrompt(), false);
+
+  // 3. Opening .ytaf-ui-container after skip is also cleared on next scheduleSkip() poll.
+  const openedBeforePoll = setup('auto', {undoPromptEnabled: true});
+  openedBeforePoll.controller.scheduleSkip();
+  assert.equal(openedBeforePoll.hints.length, 1);
+  openedBeforePoll.setYtafContainer(openContainer);
+  openedBeforePoll.controller.scheduleSkip();
+  assert.equal(openedBeforePoll.hints.length, 0);
+  assert.equal(openedBeforePoll.controller.hasUndoPrompt(), false);
+});
+
+test('undo prompt is suppressed and OK is never intercepted when YouTube native settings/quality/dialog menu is open or focused', () => {
+  // 1. Visible YouTube TV right-hand Settings/Quality sidesheet inside ytlr-animated-overlay > div.
+  const qualitySidesheet = {
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({left: 1280, right: 1920, top: 0, bottom: 1080, width: 640, height: 1080}),
+    getClientRects: () => [{width: 640, height: 1080}],
+    _computedStyle: {display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgb(15, 15, 15)'}
+  };
+  const nativeOpen = setup('auto', {undoPromptEnabled: true, sidesheets: [qualitySidesheet]});
+  nativeOpen.controller.scheduleSkip();
+  assert.equal(nativeOpen.video.currentTime, 20);
+  assert.equal(nativeOpen.hints.length, 0);
+  assert.equal(nativeOpen.controller.hasUndoPrompt(), false);
+
+  // 2. Sidesheet opens during the 5s undo window (e.g., Magic Remote click on Gear -> Quality):
+  //    OK press inside the menu is NOT intercepted, and next poll dismisses the prompt.
+  const openedMidWindow = setup('auto', {undoPromptEnabled: true});
+  openedMidWindow.controller.scheduleSkip();
+  assert.equal(openedMidWindow.hints.length, 1);
+  openedMidWindow.setSidesheets([qualitySidesheet]);
+  assert.equal(openedMidWindow.controller.confirmUndoPrompt(), false);
+  assert.equal(openedMidWindow.video.currentTime, 20);
+  assert.equal(openedMidWindow.hints.length, 0);
+
+  // 3. Transparent fullscreen ytlr-animated-overlay > div during normal playback must NOT suppress prompt.
+  const transparentFullscreen = {
+    getAttribute: () => null,
+    getBoundingClientRect: () => ({left: 0, right: 1920, top: 0, bottom: 1080, width: 1920, height: 1080}),
+    getClientRects: () => [{width: 1920, height: 1080}],
+    _computedStyle: {display: 'block', visibility: 'visible', opacity: '1', backgroundColor: 'rgba(0, 0, 0, 0)'}
+  };
+  const normalPlayback = setup('auto', {undoPromptEnabled: true, sidesheets: [transparentFullscreen]});
+  normalPlayback.controller.scheduleSkip();
+  assert.equal(normalPlayback.hints.length, 1);
+  assert.equal(normalPlayback.controller.hasUndoPrompt(), true);
+
+  // 4. OK event whose target is inside a native menu item / settings element is rejected without undoing.
+  const menuItemTarget = {
+    closest(selector) {
+      return selector.includes('[role="menuitem"]') || selector.includes('ytlr-settings-container')
+        ? this
+        : null;
+    }
+  };
+  assert.equal(normalPlayback.controller.confirmUndoPrompt(menuItemTarget), false);
+  assert.equal(normalPlayback.video.currentTime, 20);
+  assert.equal(normalPlayback.hints.length, 0);
+});
+
+test('undo prompt uses bottom-right .ytaf-sponsorblock-prompt-undo modifier above skip notification toast', () => {
+  const {controller, hints} = setup('auto', {undoPromptEnabled: true});
+  controller.scheduleSkip();
+  assert.equal(hints.length, 1);
+  assert.equal(hints[0].className, 'ytaf-sponsorblock-prompt ytaf-sponsorblock-prompt-undo');
+
+  const uiCss = readFileSync(new URL('../src/ui.css', import.meta.url), 'utf8');
+  const ruleMatch = /\.ytaf-sponsorblock-prompt-undo\s*\{([^}]+)\}/.exec(uiCss);
+  assert.ok(ruleMatch, '.ytaf-sponsorblock-prompt-undo rule must exist in ui.css');
+  assert.match(ruleMatch[1], /top:\s*auto/);
+  assert.match(ruleMatch[1], /right:\s*34px/);
+  assert.match(ruleMatch[1], /bottom:\s*108px/);
+});
+

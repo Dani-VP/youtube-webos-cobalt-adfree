@@ -15,7 +15,7 @@ import { segmentsForVideo, skipSegmentsUrl } from './sponsorblock-request.mjs';
 
 import {
   ACTIONS_KEY, EXCLUSIONS_KEY, UNDO_PROMPT_DURATION_MS, categoryAction, currentChannel, playbackVideoId,
-  channelAllowsSkip, segmentKey, eligibleSegments
+  channelAllowsSkip, segmentKey, eligibleSegments, hasBlockingOverlay
 } from './sponsorblock-policy.mjs';
 import { isNativeBackgroundOverlayActive } from './visualizer-auto-start-controller.mjs';
 
@@ -967,25 +967,9 @@ class SponsorBlockController {
     return !exceptions?.length || channelAllowsSkip(exceptions, currentChannel(window, document, this.videoID));
   }
 
-  canPrompt() {
+  canPrompt(eventTarget = null) {
     if (this.promptUiBlocked || isNativeBackgroundOverlayActive(window)) return false;
-    const focus = document.activeElement;
-    if (focus?.closest?.('input, textarea, select, [contenteditable="true"], [role="textbox"]')) return false;
-    const overlays = document.querySelectorAll('[role="dialog"], [aria-modal="true"], .ytaf-queue-panel');
-    for (let i = 0; i < overlays.length; i += 1) {
-      const node = overlays[i];
-      if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') continue;
-      const style = window.getComputedStyle ? window.getComputedStyle(node) : null;
-      if (style && (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')) continue;
-      if (typeof node.getBoundingClientRect === 'function') {
-        const rect = node.getBoundingClientRect();
-        if (rect && rect.width <= 0 && rect.height <= 0) continue;
-      }
-      const rects = typeof node.getClientRects === 'function' ? node.getClientRects() : null;
-      if (rects && rects.length === 0) continue;
-      return false;
-    }
-    return true;
+    return !hasBlockingOverlay(document, window, eventTarget);
   }
 
   showPrompt(segment) {
@@ -1014,7 +998,7 @@ class SponsorBlockController {
     }
 
     const button = document.createElement('button');
-    button.className = 'ytaf-sponsorblock-prompt ytaf-sponsorblock-undo-prompt';
+    button.className = 'ytaf-sponsorblock-prompt ytaf-sponsorblock-prompt-undo';
     button.tabIndex = -1;
     button.textContent = text('sponsorBlock', 'undoSkipPrompt').replace('{category}', categoryLabel(category));
     button.style.borderLeftColor = categoryColors[category] || '#ffe245';
@@ -1035,25 +1019,25 @@ class SponsorBlockController {
     return true;
   }
 
-  confirmPrompt() {
+  confirmPrompt(eventTarget = null) {
     const pending = this.pendingPrompt;
     if (!pending) return false;
     const {segment, token, video} = pending;
     const time = this.video?.currentTime;
     this.clearPrompt();
     if (token !== this.requestToken || video !== this.video || !this.canSkip() ||
-        !this.canPrompt() || actionFor(segment.category) !== 'ask' ||
+        !this.canPrompt(eventTarget) || actionFor(segment.category) !== 'ask' ||
         time < segment.segment[0] || time >= segment.segment[1] - 0.15) return false;
     return this.performSkip([segment]);
   }
 
-  confirmUndoPrompt() {
+  confirmUndoPrompt(eventTarget = null) {
     const pending = this.pendingUndoPrompt;
     if (!pending) return false;
     const {token, video, videoId} = pending;
     this.clearUndoPrompt();
     if (token !== this.requestToken || video !== this.video || videoId !== this.videoID ||
-        !(this.canSkip() || this.isOwnAutoSkipSeek()) || !this.canPrompt()) {
+        !(this.canSkip() || this.isOwnAutoSkipSeek()) || !this.canPrompt(eventTarget)) {
       return false;
     }
     return this.undoLastSkip();

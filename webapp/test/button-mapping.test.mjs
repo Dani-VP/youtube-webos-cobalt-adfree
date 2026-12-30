@@ -731,6 +731,8 @@ test('all 9 locales define and translate new button mapping and SponsorBlock man
     'onScreenClockToast',
     'refreshPagePlaybackBlocked'
   ];
+  assert.equal(LOCALES.length, 29);
+  assert.ok(LOCALES.includes('ca'), 'Catalan locale ca must be present');
   for (const code of LOCALES) {
     const locale = loadLocale(code);
     for (const key of requiredUiKeys) {
@@ -1436,3 +1438,19 @@ test('SponsorBlock tab exposes opt-in undo prompt toggle defaulting to false in 
   cfgCtx.configWrite('enableSponsorBlockUndoPrompt', 0);
   assert.equal(cfgCtx.configRead('enableSponsorBlockUndoPrompt'), false);
 });
+
+test('opening YTAF settings menu clears active undo prompt and OK inside menu never triggers undo', () => {
+  const ui = createUiHarness({ undoPromptActive: true });
+
+  // Press GREEN (404) to open YTAF settings menu while undo prompt is active.
+  ui.pressKey({ key: 'Green', keyCode: 404 });
+  assert.equal(ui.getUndoPromptClearCalls(), 1);
+  assert.equal(ui.getUndoPromptConfirmCalls(), 0);
+
+  // Even if an undo prompt flag were still set, pressing OK while menu is open must never trigger undo.
+  ui.setUndoPromptActive(true);
+  ui.dispatchKey('keydown', { key: 'Enter', keyCode: 13 });
+  ui.dispatchKey('keyup', { key: 'Enter', keyCode: 13 });
+  assert.equal(ui.getUndoPromptConfirmCalls(), 0);
+});
+

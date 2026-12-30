@@ -401,9 +401,12 @@
   cursor: pointer;
 }
 
-.ytaf-sponsorblock-undo-prompt {
+.ytaf-sponsorblock-prompt-undo {
+  top: auto;
+  right: 34px;
+  bottom: 108px;
   border-left-color: #ffe245;
-  max-width: 42vw;
+  max-width: 38vw;
   text-align: left;
 }
 

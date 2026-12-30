@@ -1797,6 +1797,9 @@ export function userScriptStartUI() {
     suspendSpatialNavigation();
     applyVisibleContainerStyles();
     dispatchUiVisibilityChanged(true);
+    sponsorActivationHeld = false;
+    window.sponsorblock?.clearPrompt?.();
+    window.sponsorblock?.clearUndoPrompt?.();
     menuOffset = 0;
     menuContent.style.top = '0';
     uiContainer.scrollTop = 0;
@@ -1895,8 +1898,10 @@ export function userScriptStartUI() {
       evt.which === 13 ||
       evt.which === 32;
 
-    // Only claim OK while a valid, visible SponsorBlock hint accepts it.
-    if (isActivationKey && sponsorActivationHeld) {
+    // Never allow SponsorBlock prompt latches or OK interception while settings menu is open.
+    if (menuOpen) {
+      sponsorActivationHeld = false;
+    } else if (isActivationKey && sponsorActivationHeld) {
       if (evt.type === 'keyup') sponsorActivationHeld = false;
       if (evt.type !== 'keydown' || evt.repeat || Date.now() - sponsorActivationAt < 1200) {
         evt.preventDefault();
@@ -1907,7 +1912,7 @@ export function userScriptStartUI() {
     }
     if (!menuOpen && isActivationKey && evt.type === 'keydown' && !evt.repeat &&
         !isNumericInputContext(evt) &&
-        (window.sponsorblock?.confirmPrompt() || window.sponsorblock?.confirmUndoPrompt?.())) {
+        (window.sponsorblock?.confirmPrompt(evt.target) || window.sponsorblock?.confirmUndoPrompt?.(evt.target))) {
       sponsorActivationHeld = true;
       sponsorActivationAt = Date.now();
       evt.preventDefault();

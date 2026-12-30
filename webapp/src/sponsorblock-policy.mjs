@@ -175,3 +175,152 @@ export function eligibleSegments(segments, time, actionFor, skipped, prompted, u
     auto: active.filter(segment => actionFor(segment.category) === 'auto')
   };
 }
+
+const EDITABLE_FOCUS_SELECTOR =
+  'input, textarea, select, [contenteditable="true"], [role="textbox"], [role="spinbutton"], [role="searchbox"]';
+
+const BLOCKING_MENU_SELECTOR = [
+  '.ytaf-ui-container',
+  '.ytaf-queue-panel',
+  '[role="dialog"]',
+  '[aria-modal="true"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '[role="menuitem"]',
+  '[role="menuitemradio"]',
+  '[role="option"]',
+  'ytlr-settings-container',
+  'ytlr-settings-page',
+  'ytlr-setting-category-collection-renderer',
+  'ytlr-captions-menu',
+  'ytlr-captions-options',
+  'ytlr-captions-settings-view',
+  'ytlr-menu-renderer',
+  'ytlr-multi-page-menu-renderer',
+  'ytlr-popup-container',
+  'ytlr-overlay-panel'
+].join(', ');
+
+const BLOCKING_OVERLAY_SELECTOR = [
+  '[role="dialog"]',
+  '[aria-modal="true"]',
+  '[role="menu"]',
+  '[role="listbox"]',
+  '.ytaf-queue-panel',
+  'ytlr-settings-container',
+  'ytlr-settings-page',
+  'ytlr-setting-category-collection-renderer',
+  'ytlr-captions-menu',
+  'ytlr-captions-options',
+  'ytlr-captions-settings-view',
+  'ytlr-menu-renderer',
+  'ytlr-multi-page-menu-renderer',
+  'ytlr-popup-container',
+  'ytlr-overlay-panel'
+].join(', ');
+
+function queryNodes(doc, selector) {
+  if (!doc || typeof doc.querySelectorAll !== 'function') return [];
+  try {
+    return doc.querySelectorAll(selector) || [];
+  } catch {
+    return [];
+  }
+}
+
+function isNodeVisible(node, win) {
+  if (!node || node.hidden || node.getAttribute?.('aria-hidden') === 'true') return false;
+  if (node.style && (node.style.display === 'none' || node.style.visibility === 'hidden' || node.style.visibility === 'collapse')) {
+    return false;
+  }
+  const style = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(node) : null;
+  if (style) {
+    if (style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse') {
+      return false;
+    }
+    if (style.opacity !== '' && style.opacity !== undefined && Number(style.opacity) === 0) {
+      return false;
+    }
+  }
+  if (typeof node.getBoundingClientRect === 'function') {
+    const rect = node.getBoundingClientRect();
+    if (rect && rect.width <= 0 && rect.height <= 0) return false;
+  }
+  const rects = typeof node.getClientRects === 'function' ? node.getClientRects() : null;
+  if (rects && rects.length === 0) return false;
+  return true;
+}
+
+function isYtafSettingsVisible(doc, win) {
+  if (!doc || typeof doc.querySelector !== 'function') return false;
+  const container = doc.querySelector('.ytaf-ui-container');
+  if (!container) return false;
+  if (container.hidden || container.getAttribute?.('aria-hidden') === 'true') return false;
+  if (container.style && (container.style.display === 'none' || container.style.visibility === 'hidden')) {
+    return false;
+  }
+  const style = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(container) : null;
+  if (style && (style.display === 'none' || style.visibility === 'hidden')) {
+    return false;
+  }
+  if (!container.style?.display && !style) return false;
+  return true;
+}
+
+function isVisibleYouTubeSidesheet(panel, win) {
+  if (!isNodeVisible(panel, win)) return false;
+  if (panel.querySelector?.('video')) return false;
+  const style = win && typeof win.getComputedStyle === 'function' ? win.getComputedStyle(panel) : null;
+  if (typeof panel.getBoundingClientRect === 'function') {
+    const rect = panel.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return false;
+    const vw = win && Number(win.innerWidth) > 0 ? Number(win.innerWidth) : 0;
+    const vh = win && Number(win.innerHeight) > 0 ? Number(win.innerHeight) : 0;
+    if (vw > 0 && vh > 0) {
+      // Match YouTube TV right-hand sidesheets (Settings, Quality, Captions, etc.)
+      // while rejecting transparent fullscreen player wrappers.
+      if (rect.width < vw * 0.15 || rect.width > vw * 0.65 ||
+          rect.left < vw * 0.35 || rect.left > vw * 1.05 ||
+          rect.height < vh * 0.45) {
+        return false;
+      }
+    }
+  }
+  if (style && typeof style.backgroundColor === 'string' && style.backgroundColor) {
+    const bg = style.backgroundColor.trim().toLowerCase();
+    const isTransparent =
+      bg === 'transparent' ||
+      bg === 'rgba(0, 0, 0, 0)' ||
+      /^rgba\([^)]*,\s*0(?:\.0+)?\s*\)$/.test(bg);
+    if (isTransparent && !panel.classList?.contains?.('ytaf-oled-watch-panel')) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function matchesBlockingFocus(target, win) {
+  if (!target || typeof target.closest !== 'function') return false;
+  if (target.closest(EDITABLE_FOCUS_SELECTOR)) return true;
+  if (target.closest(BLOCKING_MENU_SELECTOR)) return true;
+  const animatedPanel = target.closest('ytlr-animated-overlay > div');
+  if (animatedPanel && isVisibleYouTubeSidesheet(animatedPanel, win)) return true;
+  return false;
+}
+
+export function hasBlockingOverlay(doc, win, eventTarget = null) {
+  if (!doc) return false;
+  if (isYtafSettingsVisible(doc, win)) return true;
+  if (matchesBlockingFocus(doc.activeElement, win) || matchesBlockingFocus(eventTarget, win)) {
+    return true;
+  }
+  const overlays = queryNodes(doc, BLOCKING_OVERLAY_SELECTOR);
+  for (let i = 0; i < overlays.length; i += 1) {
+    if (isNodeVisible(overlays[i], win)) return true;
+  }
+  const sidesheets = queryNodes(doc, 'ytlr-animated-overlay > div');
+  for (let i = 0; i < sidesheets.length; i += 1) {
+    if (isVisibleYouTubeSidesheet(sidesheets[i], win)) return true;
+  }
+  return false;
+}
